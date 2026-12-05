@@ -183,6 +183,7 @@ These are the ones that actually get violated in practice.
 | `sta_lta` | **B** hosted | gated HF repo (real waveforms + golden plots), plus the four test **event rows** in `$REPERE_EVAL_DATA_DIR/sta_lta_test.yaml` |
 | `gaia_data_downloader` | **B** hosted | the five test **task rows** in `$REPERE_EVAL_DATA_DIR/gaia_data_downloader_test.yaml` |
 | `synthetic_stalta` | **A** derived | secret generator seed; `$REPERE_EVAL_DATA_DIR/synthetic_stalta_test.yaml` |
+| `seismo_agents` | **A** derived | `SECRET_SEED` (suite seed derived from it); rows and fixtures in `$REPERE_EVAL_DATA_DIR/seismo_agents_test*`. The replay group is lab-private but not held out (its answers are public) |
 | `paper_workflow` | **B** hosted | `$REPERE_EVAL_DATA_DIR` (unpublished-paper split) |
 | lit/RAG, real-data suites | **B** hosted | gated HF repo, pinned revision |
 

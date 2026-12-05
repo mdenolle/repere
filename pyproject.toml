@@ -81,6 +81,18 @@ eval = [
     # `inspect view` log inspector. Optional so contributors who don't run
     # benchmarks don't pull it in.
     "inspect_ai>=0.3.50",
+    # inspect_swe runs Claude Code as an Inspect agent (the seismo_agents suite).
+    # It requires Python >= 3.11; on 3.10 the rest of [eval] still installs.
+    "inspect_swe>=0.3.4; python_version >= '3.11'",
+]
+seismo = [
+    # The seismo_agents fixture generator (synthetic catalogs, travel-time
+    # tables, NetCDF grids). Harness-side only: nothing here enters the sandbox.
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+    "xarray>=2023.1",
+    "netCDF4>=1.6",
 ]
 
 [project.scripts]
@@ -112,6 +124,12 @@ where = ["src"]
 "repere_suites.paper_workflow" = ["ontology.yaml", "papers.yaml"]
 "repere_suites.pipeline_regression" = ["pipelines.yaml"]
 "repere_suites.gaia_data_downloader" = ["tasks.yaml", "provenance.yaml", "README.md"]
+"repere_suites.seismo_agents" = [
+    "cases.yaml",
+    "fixtures_validation.json",
+    "provenance.yaml",
+    "README.md",
+]
 "repere_suites.atlas" = ["pins.yaml"]
 "repere_suites.rca" = [
     "schema/*.json",

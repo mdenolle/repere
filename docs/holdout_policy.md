@@ -56,6 +56,9 @@ $REPERE_EVAL_DATA_DIR                     # default: <repo>/data/private/ (gitig
 ├── sta_lta_test.yaml                     # held-out event rows
 ├── gaia_data_downloader_test.yaml        # held-out task rows
 ├── synthetic_stalta_test.yaml            # gold onsets for the generated split
+├── seismo_agents_test.yaml               # held-out case rows (generated from SECRET_SEED)
+├── seismo_agents_test_fixtures/          # their fixtures, sha256 in the rows
+├── seismo_agents_replay.yaml             # replay rows (lab-private inputs; validation, never ranked)
 ├── SECRET_SEED                           # the generator seed (Mode A suites)
 └── fixtures/
     └── sta_lta.<suite>.test.json         # exported held-out prompts + gold

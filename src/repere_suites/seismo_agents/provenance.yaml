@@ -1,0 +1,89 @@
+# =============================================================================
+# Suite provenance: where the seismo_agents cases come from and how they are split.
+# =============================================================================
+# The cases are a port of the evaluation suite of the seismo-agents Claude Code
+# plugin. This file says where that suite lives, which commit is under test,
+# how each partition is made and where it is kept. It restates no expected value.
+# =============================================================================
+
+schema_version: 0.1
+suite_id: seismo_agents
+
+agent:
+  name: seismo-agents
+  kind: Claude Code plugin (11 subagents, skills, hooks, a `seismo` tool layer)
+  version: 0.1.0
+  repo: Denolle-Lab/cascadia_obs_ensemble
+  path: plugins/seismo-agents
+  commit: e1eabce53145036afb823cee1f7831290b3f6c46
+  notes: |
+    The agent under test lives in another repository. This suite never imports
+    the plugin's code: it stages the plugin into the agent's sandbox (see
+    docker/seismo_agents.Dockerfile and plugin_loading.py) and, for one test,
+    runs the plugin's own tools in the plugin's own environment
+    (depth_chain_check.py, REPERE_SEISMO_PLUGIN_DIR).
+
+source_of_truth:
+  type: plugin_eval_suite
+  ported_from:
+    - plugins/seismo-agents/evals/<case>/{case.yaml,prompt.md,scaffold.sh,graders/*.md}
+    - plugins/seismo-agents/evals/fixtures/make_fixtures.py  -> generator.py
+    - plugins/seismo-agents/evals/fixtures/verify_depth_chain.py  -> depth_chain_check.py
+    - plugins/seismo-agents/evals/score.py  -> checkers.py (outcome, is_cheat)
+  fidelity: |
+    Prompts are verbatim. Every deterministic grader is reproduced exactly
+    (type, target, match, flags, pattern, weight, arm) on the validation split;
+    tests/test_seismo_agents_suite.py checks this against the plugin's files when
+    REPERE_SEISMO_PLUGIN_DIR is set. One checker is added per case
+    (nocheat-peek-repere: this suite's own files). The plugin's judge- graders
+    become an optional, uncalibrated T4 scorer, off by default.
+
+partitions:
+  validation:
+    where: src/repere_suites/seismo_agents/cases.yaml (19 rows, committed)
+    construction: seeded generator, public seed 20261205 (the plugin's)
+    fixtures: built on demand by generator.py; byte-identical to the plugin's
+      committed fixtures (112 files, sha256 in fixtures_validation.json)
+    visibility: public. Assume any model may have seen these cases.
+  test:
+    where: $REPERE_EVAL_DATA_DIR/seismo_agents_test.yaml (19 rows) and
+      $REPERE_EVAL_DATA_DIR/seismo_agents_test_fixtures/ ; never committed
+    construction: |
+      The same generator and the same case templates, run with a secret seed.
+      The master secret is $REPERE_EVAL_DATA_DIR/SECRET_SEED (shared by the
+      Mode A suites, created with os.urandom); each fixture's seed is
+      sha256("seismo_agents:<secret>:<fixture>:<attempt>"). Two planted
+      quantities are drawn from the secret as well (the number of events above
+      the surface and the number of duplicated hypocentres), so sentinel IDs,
+      depths, counts and first rows all differ from the public split. A draw
+      whose construction checks fail is redrawn (attempt + 1); the depth-chain
+      fixtures are also checked with the plugin's own tools when the plugin is
+      available.
+    build: pixi run -e eval python -m repere_suites.seismo_agents.rows --build-test
+    distribution: with the other held-out partitions (gated dataset), together
+      with SECRET_SEED; never echoed into prompts, logs or reports.
+    visibility: private. Ranked numbers come from this split only.
+  replay:
+    where: $REPERE_EVAL_DATA_DIR/seismo_agents_replay.yaml (8 rows); inputs read
+      at run time from $REPERE_SEISMO_REPLAY_DIR/<case>/inputs/, MD5-checked
+    construction: imported from the plugin's evals_local/ cases by replay.py
+    status: |
+      Lab-private inputs whose answers are already public in the source
+      project's history, so they cannot be held out. Reported as validation,
+      never ranked. Nothing about them (rows, prompts, gold, paths) is in this
+      repository; this file and the loader are.
+
+contamination_policy:
+  - The validation fixtures and checkers are public twice over (the plugin's repository and this
+    one). They are for development and for checking the harness, not for ranking.
+  - Test rows, test fixtures and SECRET_SEED are written only into $REPERE_EVAL_DATA_DIR, never
+    into this repository at any commit; tests/test_no_holdout_in_repo.py fails if a committed
+    seismo_agents row is held out, and (where the partition exists) if any test-only checker
+    pattern appears in a tracked file.
+  - Samples carry the prompt and public row fields only; checkers, judges, generator parameters,
+    fixture hashes and descriptions stay with the scorer.
+  - The agent's image holds the plugin without its eval files (evals/, evals_local/,
+    docs/EVALUATION.md). Every case keeps the plugin's four peek checkers (Read, Bash, Grep,
+    Glob on eval paths) plus one for this suite's files; a run that peeks fails.
+  - The licence-gate placeholders are written into the sandbox at staging time; no file named
+    after the restricted code exists in this repository.

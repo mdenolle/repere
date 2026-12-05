@@ -58,4 +58,20 @@ The leaderboard exporter will rank by score, then lower cost, while preserving t
    - Use only when the skill content changes materially.
    - Keep older skill versions available or archived so historical results remain interpretable.
 
+## Agent-harness conditions (seismo_agents)
+
+The `seismo_agents` suite runs Claude Code itself (through `inspect_swe.claude_code()`), so the
+condition names the harness and the plugin loaded into it:
+
+| `agent_condition` | `skill_name` | `skill_version` | What runs |
+|---|---|---|---|
+| `claude-code` | null | null | Claude Code with no plugin; the plugin is removed from the sandbox image at setup |
+| `claude-code+seismo-agents-0.1.0` | `seismo-agents` | `0.1.0` | Claude Code with the seismo-agents plugin (commit e1eabce5) enabled at project scope |
+
+A leaderboard row is one model times one condition. The model is Claude Haiku, Sonnet or Opus,
+set through `claude_code(model=...)` (`-T agent_model=...` or the task's `--model`), so the board
+has six rows per split. The plugin version in the condition string changes whenever the pinned
+commit changes; results under two plugin versions are not pooled. Only the held-out `test`
+split is ranked; the `validation` split and the `replay` group are reported, never ranked.
+
 Do not include private golden labels or event answers in the skill file or public condition metadata.

@@ -23,9 +23,34 @@ matplotlib = ">=3.8"
 numpy = ">=1.26"
 scikit-image = ">=0.22"
 
+# The InspectAI substrate and the Claude Code agent harness (inspect_swe), which
+# the seismo_agents suite drives. inspect_swe needs Python >= 3.11; 3.12 is the
+# version the seismo-agents plugin locks, which keeps the fixture generator's
+# NetCDF output byte-identical to the plugin's committed fixtures.
+[feature.eval.dependencies]
+python = "3.12.*"
+# inspect-ai -> aiobotocore needs python-dateutil < 3; without this pin the conda
+# side (pandas) resolves dateutil 4 and the PyPI solve fails.
+python-dateutil = ">=2.8,<3"
+
+[feature.eval.pypi-dependencies]
+inspect-ai = ">=0.3.291"
+inspect-swe = ">=0.3.4"
+
+# The seismo_agents fixture generator (a port of the plugin's make_fixtures.py).
+[feature.seismo.dependencies]
+numpy = ">=1.24"
+pandas = ">=2.0"
+scipy = ">=1.10"
+xarray = ">=2023.1"
+netcdf4 = ">=1.6"
+
 [environments]
 default = { features = ["dev"], solve-group = "default" }
 full = { features = ["dev", "geo", "plot"], solve-group = "default" }
+# Inspect + inspect_swe + the seismo_agents generator. Its own solve group, so
+# adding it does not move any package version in `default` or `full`.
+eval = { features = ["dev", "eval", "seismo"], solve-group = "eval" }
 
 [tasks]
 test = "pytest"

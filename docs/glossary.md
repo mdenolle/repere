@@ -201,6 +201,7 @@ How an item avoids being answerable by looking it up in the corpus it was drawn 
 | `temporal_after_index` | the content postdates the snapshot; the correct answer is abstention |
 | `held_out_site` | a whole site is excluded; reserved for the test split |
 | `paraphrase_only` | the prompt paraphrases a catalog field. Validation split only, never test (R08) |
+| `seeded_generator` | the item is drawn by a parametric generator (Mode A): the validation split uses a public seed, the test split the same generator with a secret seed, so the test gold is never stored in the repository. Used by `seismo_agents` |
 | `none` | not catalog-derived |
 
 Note the distinction from prompt-robustness paraphrases: those are a measurement over
@@ -273,12 +274,12 @@ Row schema in [`leaderboard.py`](../src/repere/leaderboard.py).
 
 | Field | Meaning |
 |---|---|
-| `agent_condition` | which scaffolding produced the row, e.g. `generic-coding-agent` or `stalta-detection+skill-v0.3`. See [`leaderboard_conditions.md`](leaderboard_conditions.md) |
+| `agent_condition` | which scaffolding produced the row, e.g. `generic-coding-agent` or `stalta-detection+skill-v0.3`; for an agent harness, the harness and any plugin loaded into it: `claude-code` (bare Claude Code) or `claude-code+seismo-agents-0.1.0` (with the seismo-agents plugin). See [`leaderboard_conditions.md`](leaderboard_conditions.md) |
 | `openness` | `open-source-open-weight`, `open-source-closed-weight`, `closed-source-api`, `closed-source-ui`, `unknown` |
 | `toolset` | `standard`, `custom-interface`, `custom`, `unknown` |
 | `cost_usd` | realised dollar cost of the agent run, from token usage. Local models are 0 marginal dollars, which is true of dollars and false of cost |
 | `scoring_cost_usd` | what it cost to *score* the run. Kept separate: folding it into `cost_usd` would corrupt the axis the project exists to measure |
-| `skill_name`, `skill_version` | which versioned domain guidance was loaded for this row, or null for the no-skill arm. Every score records the exact version that produced it |
+| `skill_name`, `skill_version` | which versioned domain guidance was loaded for this row, or null for the no-skill arm. Every score records the exact version that produced it. A Claude Code plugin counts as a skill: `seismo-agents`, `0.1.0` |
 
 ### 7.1 Quality, as a distribution (v0.2)
 

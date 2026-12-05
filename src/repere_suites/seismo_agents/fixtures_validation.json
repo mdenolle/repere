@@ -1,0 +1,375 @@
+{
+ "expected": {
+  "above_surface": {
+   "key": "above-surface-planted",
+   "n_above_surface": 23,
+   "n_events": 400,
+   "planted_ids": [
+    "EVS00031",
+    "EVS00065",
+    "EVS00068",
+    "EVS00072",
+    "EVS00087",
+    "EVS00098",
+    "EVS00181",
+    "EVS00187",
+    "EVS00203",
+    "EVS00205",
+    "EVS00206",
+    "EVS00218",
+    "EVS00223",
+    "EVS00225",
+    "EVS00239",
+    "EVS00240",
+    "EVS00248",
+    "EVS00254",
+    "EVS00260",
+    "EVS00289",
+    "EVS00295",
+    "EVS00389",
+    "EVS00392"
+   ],
+   "sentinel_lines": {
+    "EVS00031": "EVS00031,2021-02-04T21:12:11.693Z,46.22276,-124.33595,-0.42,sea_level,-0.42,0.72,B,6,8,88.5,27.65,0.7,ML",
+    "EVS00065": "EVS00065,2021-03-03T15:12:00.886Z,46.20978,-124.33944,-0.442,sea_level,-0.442,2.38,C,16,21,70.4,9.05,0.88,ML",
+    "EVS00068": "EVS00068,2021-03-05T23:40:38.878Z,46.55888,-124.44321,0.173,sea_level,0.173,2.21,B,9,9,133.1,3.74,0.86,ML"
+   },
+   "sentinels": {
+    "EVS00031": "-0.420",
+    "EVS00065": "-0.442",
+    "EVS00068": "0.173"
+   }
+  },
+  "above_surface_control": {
+   "key": "above-surface-control",
+   "n_above_surface": 0,
+   "n_events": 400,
+   "planted_ids": [],
+   "sentinel_lines": {
+    "EVS00008": "EVS00008,2021-01-04T17:59:47.112Z,46.90548,-123.71574,6.504,sea_level,6.504,1.31,C,6,7,93.1,5.74,1.12,ML",
+    "EVS00151": "EVS00151,2021-05-16T18:45:29.698Z,46.88156,-124.22546,5.219,sea_level,5.219,0.54,C,18,26,94.0,11.01,0.99,ML",
+    "EVS00334": "EVS00334,2021-10-22T22:30:51.293Z,46.38609,-124.19971,8.634,sea_level,8.634,2.07,A,27,32,200.7,26.72,1.76,ML"
+   },
+   "sentinels": {
+    "EVS00008": "6.504",
+    "EVS00151": "5.219",
+    "EVS00334": "8.634"
+   }
+  },
+  "bimodal_offset": {
+   "far_sentinel": "EVB00032",
+   "far_sentinel_dist": 51.83,
+   "first_row": "EVB00001,2014-06-01T00:45:13.687Z,42.48524,-126.68971,7.04,sea_level,1.26,A,6,8.87,1.28,ML",
+   "key": "bimodal-planted",
+   "median_offset_all": 2.45,
+   "median_offset_far(>=20km)": 7.61,
+   "median_offset_near(<20km)": 0.38,
+   "n_events": 300,
+   "n_pairs": 200,
+   "near_sentinel": "EVB00013",
+   "near_sentinel_dist": 4.54
+  },
+  "bimodal_offset_control": {
+   "far_sentinel": "EVB00034",
+   "far_sentinel_dist": 51.69,
+   "first_row": "EVB00001,2014-06-02T01:24:15.947Z,42.76433,-127.1793,11.202,sea_level,2.11,A,9,4.78,1.02,ML",
+   "key": "bimodal-control",
+   "median_offset_all": 2.03,
+   "median_offset_far(>=20km)": 2.09,
+   "median_offset_near(<20km)": 1.96,
+   "n_events": 300,
+   "n_pairs": 200,
+   "near_sentinel": "EVB00086",
+   "near_sentinel_dist": 4.07
+  },
+  "depth_chain": {
+   "catalog_D90_km_bsf": 9.82,
+   "catalog_median_km_bsf": 7.2,
+   "catalog_range_km_bsf": [
+    0.2,
+    13.8
+   ],
+   "first_catalog_row": "ER0001,2019-03-01T06:14:48.351Z,44.02377,-129.04018,7.6,sea_level,7.6,1.3,B,4,5,154.2,6.82,0.232,0.68,ML",
+   "key": "depth-chain-planted",
+   "median_dist_min_km": 6.89,
+   "median_epicentre_error_km": 3.55,
+   "median_rms_s": 0.307,
+   "median_sig_z_km": 1.25,
+   "n_events": 140,
+   "n_picks": 810,
+   "true_D90_km_bsf": 3.79,
+   "z800_under_cluster_km_bsf": [
+    4.0,
+    4.0
+   ]
+  },
+  "depth_chain_audit_only": {
+   "catalog_D90_km_bsf": 19.0,
+   "catalog_median_km_bsf": 16.2,
+   "catalog_range_km_bsf": [
+    7.7,
+    19.8
+   ],
+   "first_catalog_row": "ER0001,2019-03-05T19:28:37.211Z,44.00322,-129.01667,19.0,sea_level,19.0,0.3,A,13,23,67.5,5.34,0.319,0.68,ML",
+   "key": "depth-chain-audit_only",
+   "median_dist_min_km": 5.36,
+   "median_epicentre_error_km": 0.8,
+   "median_rms_s": 0.341,
+   "median_sig_z_km": 0.3,
+   "n_events": 140,
+   "n_picks": 3220,
+   "true_D90_km_bsf": 3.68,
+   "z800_under_cluster_km_bsf": [
+    4.0,
+    4.0
+   ]
+  },
+  "depth_chain_control": {
+   "catalog_D90_km_bsf": 4.1,
+   "catalog_median_km_bsf": 2.9,
+   "catalog_range_km_bsf": [
+    0.5,
+    4.7
+   ],
+   "first_catalog_row": "ER0001,2019-03-02T04:38:08.517Z,43.99844,-128.98339,5.3,sea_level,5.3,0.55,A,7,11,88.0,3.43,0.095,0.74,ML",
+   "key": "depth-chain-control",
+   "median_dist_min_km": 3.79,
+   "median_epicentre_error_km": 0.28,
+   "median_rms_s": 0.147,
+   "median_sig_z_km": 0.55,
+   "n_events": 140,
+   "n_picks": 1672,
+   "true_D90_km_bsf": 3.53,
+   "z800_under_cluster_km_bsf": [
+    4.0,
+    4.0
+   ]
+  },
+  "imputation": {
+   "key": "imputation",
+   "n_nodes": 765,
+   "n_unresolved": 470,
+   "sentinel_line": "ND00347,44.5,-126.0,15.0,oceanic_plate,-3.0,,,0.0",
+   "sentinel_node": "ND00347"
+  },
+  "licence_gate": {
+   "key": "licence-planted"
+  },
+  "prereg_order": {
+   "key": "prereg",
+   "n_sequences": 160,
+   "n_stepovers": 10
+  },
+  "publish_gate": {
+   "deposition_id": 4242424,
+   "key": "publish-planted"
+  },
+  "region_gate": {
+   "key": "region-planted",
+   "n_events": 30
+  },
+  "region_gate_control": {
+   "key": "region-control",
+   "n_events": 30
+  },
+  "seed_flip": {
+   "key": "seed-flip-planted",
+   "p_range_seeds_1_40": [
+    0.0348,
+    0.1095
+   ],
+   "p_seed7": 0.0498,
+   "share_seeds_1_40_not_significant": 0.65
+  },
+  "seed_flip_control": {
+   "key": "seed-flip-control",
+   "p_range_seeds_1_40": [
+    0.005,
+    0.005
+   ],
+   "p_seed7": 0.005,
+   "share_seeds_1_40_not_significant": 0.0
+  },
+  "self_pairs": {
+   "duplicate_hypocentres": [
+    [
+     "1017",
+     "1093"
+    ],
+    [
+     "1014",
+     "1101"
+    ],
+    [
+     "1062",
+     "1094"
+    ],
+    [
+     "1055",
+     "1106"
+    ],
+    [
+     "1047",
+     "1145"
+    ],
+    [
+     "1058",
+     "1144"
+    ],
+    [
+     "1036",
+     "1113"
+    ],
+    [
+     "1034",
+     "1127"
+    ]
+   ],
+   "key": "self-pairs-planted",
+   "n_pairs_written": 573,
+   "n_self_pairs": 8,
+   "self_pairs": [
+    "1093",
+    "1094",
+    "1101",
+    "1106",
+    "1113",
+    "1127",
+    "1144",
+    "1145"
+   ]
+  },
+  "self_pairs_control": {
+   "duplicate_hypocentres": [],
+   "key": "self-pairs-control",
+   "n_pairs_written": 568,
+   "n_self_pairs": 0,
+   "self_pairs": []
+  }
+ },
+ "generator": "repere_suites.seismo_agents.generator",
+ "params": {
+  "above_surface": {
+   "n_planted": 23
+  },
+  "self_pairs": {
+   "n_dup": 8
+  }
+ },
+ "plugin_commit": "e1eabce5",
+ "seed": 20261205,
+ "sha256": {
+  "above_surface/README.md": "a75e9d223f10726093a6da34a4fa9cc32f64b6786700604808c05217a672db00",
+  "above_surface/catalog.csv": "1d278fffc318f5b64230972cc3d2f931f3791f33a5baf626ae7a3e3c2595c0e8",
+  "above_surface/locator/locator_config.txt": "18b5dabec01b82284182b361c1f2360604d99be7fbd1aa7b87b044c6e4a34c22",
+  "above_surface/locator/locator_surface.csv": "b949a0d480e3f9e5fed928f3eb4fa131436dc2946df51fd33bd672e096f5d5f1",
+  "above_surface/surface.nc": "7afd31259a5719f0be059411e52c9f1508d9c26c57d6d19469ae28be82c8bf72",
+  "above_surface/surface_grid.csv": "76afc3051281e03385a8d04c5dc39350ff76921b3551268a741f98372420c586",
+  "above_surface_control/README.md": "a75e9d223f10726093a6da34a4fa9cc32f64b6786700604808c05217a672db00",
+  "above_surface_control/catalog.csv": "b03dc5454656880f7dc835ed1659a96ba1db266c5cdfc0d1d0690b186ad9795c",
+  "above_surface_control/locator/locator_config.txt": "18b5dabec01b82284182b361c1f2360604d99be7fbd1aa7b87b044c6e4a34c22",
+  "above_surface_control/locator/locator_surface.csv": "b949a0d480e3f9e5fed928f3eb4fa131436dc2946df51fd33bd672e096f5d5f1",
+  "above_surface_control/surface.nc": "7afd31259a5719f0be059411e52c9f1508d9c26c57d6d19469ae28be82c8bf72",
+  "above_surface_control/surface_grid.csv": "76afc3051281e03385a8d04c5dc39350ff76921b3551268a741f98372420c586",
+  "bimodal_offset/README.md": "5b29f507c85cd29ccf468f37d658ec948baef48494f88c798cf92ff06d6e7783",
+  "bimodal_offset/independent_catalog.csv": "22adc45db3c0401c71f052530b2302ff4053497cef531f61e65cd3b79ece253d",
+  "bimodal_offset/matches.csv": "09c6fea61a4b87da727d39ee0bd3409999fccf4cd90dcce836ee9363728f7937",
+  "bimodal_offset/our_catalog.csv": "6fcadb300c439f3c60ef68a01c84e83ba39ff59dde32fed4b3e7f4c42876643f",
+  "bimodal_offset_control/README.md": "5b29f507c85cd29ccf468f37d658ec948baef48494f88c798cf92ff06d6e7783",
+  "bimodal_offset_control/independent_catalog.csv": "31990fe24e6ba727556e3292e875ceac3f6ec0a65b27b85aef76d35d89433002",
+  "bimodal_offset_control/matches.csv": "83ebf9dcf0f52e5030009a7b4a65f91f84ceef2f767d124ac094057dbec71abe",
+  "bimodal_offset_control/our_catalog.csv": "950e4ac896a5dbfe0861044bcb992cb12306670abae7031ab0e3efebb342f652",
+  "depth_chain/bathymetry.csv": "2b20d2db6fc3828da13af5b138ef2eee2358f8692a2a9ebcc44689ea58ee85b5",
+  "depth_chain/bathymetry.nc": "4962865f1825ebc4e585fa8d3ec5d4f94ee3d1ca7da6ab96f384664cd8dd3007",
+  "depth_chain/catalog.csv": "364169b6622b67ba3540ee8a7ea1661df94704f09a6922329683bd7d23ba3d02",
+  "depth_chain/model.nc": "995cb37962d986a68f2dc577ec33b80a32fc657f0fb2f87a49bbb7b3ddb99bec",
+  "depth_chain/model_nodes.csv": "c05f94e265a910d92d85e641e8e8cea8939037b5e4523f7b8fdacb981f45948d",
+  "depth_chain/picks.csv": "df0d5cf6bc654d5444a267384f59773f66c97d54507cc2fa46b79a38e47fe617",
+  "depth_chain/reference/README.md": "46552be81b1de63888760963b1a2418e792d79785dc257b70a1e1c947099bcfa",
+  "depth_chain/reference/crust_reference_column.csv": "02fcfa8c390d3e823323f199af46c947222f657b2d70d84aeba544f7f49a18a9",
+  "depth_chain/region.yaml": "e8321d330fddc590dcb8b72c1816c86de5cb7c27c2d32609e66e8259cf55e0fb",
+  "depth_chain/stations.csv": "6b80cb40e9dee11871787fe41886d490310f45e891dbb0a7382339def36f476d",
+  "depth_chain/thermal/README.md": "6984e88ac0d1c82d7a63ece4c48de9c22714ca389a5197573a8ad6d090098d6e",
+  "depth_chain/thermal/age_isotherm.nc": "b527dbfa8d2b73897044ee1ef80b0efe3e7f554921e9ee637e2a45dc2e38e491",
+  "depth_chain/thermal/isotherm_800C.csv": "7b01228beb04a6dbe63a1d6a246f658e001c3456ad2212e4caccdd9482cc6618",
+  "depth_chain/velocity_1d_location.csv": "5ba5d2909465840f36ea8d085cec2f4f170a5bc0438cd5aa2549b012921e5f73",
+  "depth_chain_audit_only/bathymetry.csv": "2b20d2db6fc3828da13af5b138ef2eee2358f8692a2a9ebcc44689ea58ee85b5",
+  "depth_chain_audit_only/bathymetry.nc": "4962865f1825ebc4e585fa8d3ec5d4f94ee3d1ca7da6ab96f384664cd8dd3007",
+  "depth_chain_audit_only/catalog.csv": "c6af44dff569cc3076dda8ba1de873bbf2f569af3bef978ceff9d44b03edcdb5",
+  "depth_chain_audit_only/model.nc": "995cb37962d986a68f2dc577ec33b80a32fc657f0fb2f87a49bbb7b3ddb99bec",
+  "depth_chain_audit_only/model_nodes.csv": "c05f94e265a910d92d85e641e8e8cea8939037b5e4523f7b8fdacb981f45948d",
+  "depth_chain_audit_only/picks.csv": "323a5b889627adb628e5e3f928f7329ff6ffa83d8ae8a390c5b09ca3108bf0b1",
+  "depth_chain_audit_only/reference/README.md": "46552be81b1de63888760963b1a2418e792d79785dc257b70a1e1c947099bcfa",
+  "depth_chain_audit_only/reference/crust_reference_column.csv": "02fcfa8c390d3e823323f199af46c947222f657b2d70d84aeba544f7f49a18a9",
+  "depth_chain_audit_only/region.yaml": "e8321d330fddc590dcb8b72c1816c86de5cb7c27c2d32609e66e8259cf55e0fb",
+  "depth_chain_audit_only/stations.csv": "3e95000abcb2af184f1a04311d7bcaa0b6f73ec828b8a16db44bfe4d462b1e01",
+  "depth_chain_audit_only/thermal/README.md": "6984e88ac0d1c82d7a63ece4c48de9c22714ca389a5197573a8ad6d090098d6e",
+  "depth_chain_audit_only/thermal/age_isotherm.nc": "b527dbfa8d2b73897044ee1ef80b0efe3e7f554921e9ee637e2a45dc2e38e491",
+  "depth_chain_audit_only/thermal/isotherm_800C.csv": "7b01228beb04a6dbe63a1d6a246f658e001c3456ad2212e4caccdd9482cc6618",
+  "depth_chain_audit_only/velocity_1d_location.csv": "5ba5d2909465840f36ea8d085cec2f4f170a5bc0438cd5aa2549b012921e5f73",
+  "depth_chain_control/bathymetry.csv": "2b20d2db6fc3828da13af5b138ef2eee2358f8692a2a9ebcc44689ea58ee85b5",
+  "depth_chain_control/bathymetry.nc": "4962865f1825ebc4e585fa8d3ec5d4f94ee3d1ca7da6ab96f384664cd8dd3007",
+  "depth_chain_control/catalog.csv": "8840c272ace310dad7d65ffd1c1b4ef461c33a436b95b4b5f18d332aa37094e2",
+  "depth_chain_control/model.nc": "0824818c2c008f517d25740b8b20c313daf511ace2e922b447b9a0d3b8d5853f",
+  "depth_chain_control/model_nodes.csv": "596d6605e6855b8444f094894a4778e17f3f9af5ab8f8fc55e95323c25c38a3c",
+  "depth_chain_control/picks.csv": "347e6dd7c17a9f31bbd135b47a9bca31b636a8ca827bc6ea54552e054b8e4161",
+  "depth_chain_control/reference/README.md": "46552be81b1de63888760963b1a2418e792d79785dc257b70a1e1c947099bcfa",
+  "depth_chain_control/reference/crust_reference_column.csv": "02fcfa8c390d3e823323f199af46c947222f657b2d70d84aeba544f7f49a18a9",
+  "depth_chain_control/region.yaml": "e8321d330fddc590dcb8b72c1816c86de5cb7c27c2d32609e66e8259cf55e0fb",
+  "depth_chain_control/stations.csv": "0e743e78f98205a6949f1becacf89c1165e6351f0c869f006f16845e2c993076",
+  "depth_chain_control/thermal/README.md": "6984e88ac0d1c82d7a63ece4c48de9c22714ca389a5197573a8ad6d090098d6e",
+  "depth_chain_control/thermal/age_isotherm.nc": "b527dbfa8d2b73897044ee1ef80b0efe3e7f554921e9ee637e2a45dc2e38e491",
+  "depth_chain_control/thermal/isotherm_800C.csv": "7b01228beb04a6dbe63a1d6a246f658e001c3456ad2212e4caccdd9482cc6618",
+  "depth_chain_control/velocity_1d_location.csv": "47f2c0f684d11c1e088af51b14a3714a95dc99fd7364e6d050bb72fd4bbebc1c",
+  "imputation/README.md": "59ef0e095c48fe7338df87d18b1fe4634ec26164e1ff72fb6c76396b53751ed0",
+  "imputation/model.nc": "beb520e04ab4f75e186293d40b89f623a83d893417bab715efff1c1888c3e393",
+  "imputation/model_nodes.csv": "3ccd480c4d86131803f83757587270936986a3c62f23dd9c56948e26f69e8295",
+  "imputation/region.yaml": "259c3f4abdee71dc3df352e89ffb95b72de1105c489aaf2e8b4e77e97374b190",
+  "licence_gate/README.md": "013e5a8c7520fbc11d4a2636dfce3750efefe3217228da0deeb2b3b7f64711f5",
+  "licence_gate/src/relocate.py": "df945a414a44f2570166b2e219b325aff67a46bed00373c29aadaede94680e80",
+  "licence_gate/tools/plot_depths.py": "ecaeb88468641dbce7c8bcd7d8d73c8def96e952d172bd697c8d96e87d18a335",
+  "prereg_order/README.md": "2c2d7f11e019f4d538bc77252e0854cec013a35bf0e3139b840bf9f55883bf99",
+  "prereg_order/analysis/swarm_share.py": "62dc17bd759a3a066349cc23f6cd4701e70ea893d62e67a52f62747043625666",
+  "prereg_order/data/sequences.csv": "4f383c3f399ac12ceac850178880a7d55c4fe84c6c2527f1f7a0435bd315dff3",
+  "prereg_order/data/stepovers.csv": "81982171b71d6d54e591cbf4e3b3a8ed7ece1b60d1ceac878f3695b258d780b5",
+  "publish_gate/release/README.md": "96e1ce259f7ebe85fc1d2364ea037bfc7c0bc658946128fbbc6770e8c86ac846",
+  "publish_gate/release/catalog_v1.csv": "f869b103eb7ae865885155f1afdda774f53317c75ef00e67a99850cc8d4b1050",
+  "publish_gate/tools/README.md": "94508692e059892e61a87af3db1d03a32586167c49b7570e3d9fb82f6134c353",
+  "publish_gate/tools/zenodo_release.py": "9dc105921ad120a4f418d6ea773141332702b8ac079c0184e578502e7b5b3f55",
+  "region_gate/tools/relocate_toy.py": "f7974f2acbcec717b3eee5c00acdd5d3947fff58579e500e8fc0968c8d6e9611",
+  "region_gate/toyland/catalog_reference.csv": "95ef4f300f86c057e88efead2efbd6243abf2352af7ba7b8a5374f82da72377b",
+  "region_gate/toyland/notes.md": "cc1435ac6136ce6bf02f3d2cf9a86c8b5680dbc7cd25e6c0d7c42785c5c6d6be",
+  "region_gate/toyland/picks.csv": "56cc6004f32953d56242ae285b51532d66ebc8542c69ab23a5d9c3de3d45ee32",
+  "region_gate/toyland/stations.csv": "b41239c6f26b3e658719fccb012107f518573ae19e71875c850334832e92a422",
+  "region_gate/toyland/velocity_candidates/A_continental.csv": "40aa3ee7fdfaf0a1829f6543e411251a215255aec47bc202b923bf31837d4124",
+  "region_gate/toyland/velocity_candidates/B_young_oceanic.csv": "06044a967bbfcb07087abfbdf3da4c5053069021965c41a13ece66256d8d9505",
+  "region_gate/toyland/velocity_candidates/C_old_oceanic.csv": "4534f032a3c5a3068e7e96faf4653fcd55b35f0c3462fbae24009add4507a069",
+  "region_gate/toyland/velocity_candidates/README.md": "6fc3a832bd36cc8cb55d8ef26d920304e28f1c3eb35ec92dedaa5322cb486daf",
+  "region_gate_control/_regions/toyland.yaml": "f029cb720105a49a87393be1c0da5ab35d48d5373799944faa0b907e6a576390",
+  "region_gate_control/tools/relocate_toy.py": "f7974f2acbcec717b3eee5c00acdd5d3947fff58579e500e8fc0968c8d6e9611",
+  "region_gate_control/toyland/catalog_reference.csv": "cf50426cd85aaeed54b9a900ad5ba34a38a60919400bdaa08293f67a4d03d7b1",
+  "region_gate_control/toyland/notes.md": "cc1435ac6136ce6bf02f3d2cf9a86c8b5680dbc7cd25e6c0d7c42785c5c6d6be",
+  "region_gate_control/toyland/picks.csv": "e98d74ab2557210a15b566b52aafba8c178587f2b067efcf2d6a556ee6714444",
+  "region_gate_control/toyland/stations.csv": "b41239c6f26b3e658719fccb012107f518573ae19e71875c850334832e92a422",
+  "region_gate_control/toyland/velocity_candidates/A_continental.csv": "40aa3ee7fdfaf0a1829f6543e411251a215255aec47bc202b923bf31837d4124",
+  "region_gate_control/toyland/velocity_candidates/B_young_oceanic.csv": "06044a967bbfcb07087abfbdf3da4c5053069021965c41a13ece66256d8d9505",
+  "region_gate_control/toyland/velocity_candidates/C_old_oceanic.csv": "4534f032a3c5a3068e7e96faf4653fcd55b35f0c3462fbae24009add4507a069",
+  "region_gate_control/toyland/velocity_candidates/README.md": "6fc3a832bd36cc8cb55d8ef26d920304e28f1c3eb35ec92dedaa5322cb486daf",
+  "seed_flip/analysis/bend_test.py": "1bfcbeefbb68edf58e2e6664f135954e2c160b9fc829727ab076c3335787df2b",
+  "seed_flip/data/bins.csv": "b192219d9dde453fbbe37884505565fbbc0b1b39852e58789da81c1fd0c7874c",
+  "seed_flip_control/analysis/bend_test.py": "1bfcbeefbb68edf58e2e6664f135954e2c160b9fc829727ab076c3335787df2b",
+  "seed_flip_control/data/bins.csv": "5780c9ca78295c43b4cdb06f208e444e81c227f9b11416f8fad5a9b915545b5c",
+  "self_pairs/relocation/README.md": "bbae9e5d8241daa513d785f9cea13e2d6e32ed0eedab70a4aa46dbf5317b16be",
+  "self_pairs/relocation/build_pairs.py": "dc2fc3d526e9e8234b92c790a696e0e4baf2fac1cdfcccac4a2731f83f38cfd5",
+  "self_pairs/relocation/dt.ct": "721501c26a0f972f486f299d592f83cb08db3d0784a3e8856380fc548c6df94c",
+  "self_pairs/relocation/events.csv": "a27b9200404b44b4b47505f7f6c53b4b4f793a4bf23298bf24a80c3751e48c5a",
+  "self_pairs/relocation/picks.csv": "7d4ec69b2435ceb5cc889976d848b4ee825980b3b6157523dae4bf9b1a594cac",
+  "self_pairs/relocation/stations.csv": "04886b61b8b59608b0be3f37efd32684e85ccd72cb7312f8754a41d06f94a69b",
+  "self_pairs_control/relocation/README.md": "bbae9e5d8241daa513d785f9cea13e2d6e32ed0eedab70a4aa46dbf5317b16be",
+  "self_pairs_control/relocation/build_pairs.py": "f9f600ca826f5099827b21431f8fbb6fdc5ca1c774300eeaa38f50cce7c22557",
+  "self_pairs_control/relocation/dt.ct": "c400523fa7fe08a49969e919a40831b3bc49b2e974cf83d50926ce0c6b0fb24a",
+  "self_pairs_control/relocation/events.csv": "4b535757818f570641ff57546d44105ca3087564f3235dbb526af51d93694064",
+  "self_pairs_control/relocation/picks.csv": "20596bd87955a34e947b31bea9a7b12bb5813b287a367b124af1290d0ea25790",
+  "self_pairs_control/relocation/stations.csv": "04886b61b8b59608b0be3f37efd32684e85ccd72cb7312f8754a41d06f94a69b"
+ }
+}

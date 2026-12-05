@@ -69,6 +69,11 @@ def test_package_data_patterns_ship_no_holdout_file():
         for p in SUITES_DIR.rglob("*")
         if p.is_file() and ("_test.yaml" in p.name or p.name.endswith(".test.json"))
     )
+    offenders += sorted(
+        str(p.relative_to(SUITES_DIR))
+        for p in SUITES_DIR.rglob("*")
+        if p.is_file() and (p.name == "SECRET_SEED" or p.name.endswith("_replay.yaml"))
+    )
     assert not offenders, (
         f"held-out files inside the installed package: {offenders}. "
         "The wheel ships everything package-data matches, so these would be "
@@ -112,3 +117,51 @@ def test_pending_removals_still_exist():
     """The exception list may only name files that are still there."""
     gone = sorted(n for n in PENDING_REMOVAL if not list(RCA_SEEDS.glob(f"*/{n}")))
     assert not gone, f"remove {gone} from PENDING_REMOVAL; the files are gone"
+
+
+SEISMO_CASES = SUITES_DIR / "seismo_agents" / "cases.yaml"
+
+
+def test_no_seismo_agents_row_is_held_out():
+    """seismo_agents rows carry their split in a `holdout` block (as RCA records do).
+
+    The committed file is the public validation split; the test split and the replay group live
+    in $REPERE_EVAL_DATA_DIR (seismo_agents_test.yaml, seismo_agents_replay.yaml).
+    """
+    rows = (yaml.safe_load(SEISMO_CASES.read_text()) or {}).get("cases") or []
+    leaked = [r.get("id") for r in rows
+              if (r.get("holdout") or {}).get("split") != "validation"
+              or (r.get("holdout") or {}).get("visibility") != "public"
+              or r.get("group") == "replay"]
+    assert rows and not leaked, (
+        f"seismo_agents/cases.yaml commits held-out or replay rows: {leaked}. Write them into "
+        "$REPERE_EVAL_DATA_DIR with `python -m repere_suites.seismo_agents.rows --build-test`."
+    )
+
+
+def test_seismo_agents_test_split_values_are_not_in_the_repo():
+    """Canary: when the held-out split is present locally, none of its seed-dependent checker
+    patterns may appear in any tracked file. Skips on machines without the partition."""
+    import subprocess
+
+    from repere_suites import seismo_agents as S
+
+    if not S.HIDDEN_PATH.is_file():
+        pytest.skip(f"held-out partition absent ({S.HIDDEN_PATH})")
+    hidden = (yaml.safe_load(S.HIDDEN_PATH.read_text()) or {}).get("cases") or []
+    public = {c.get("pattern") for r in yaml.safe_load(SEISMO_CASES.read_text())["cases"]
+              for c in r["checkers"]}
+    secret = {c["pattern"] for r in hidden for c in r["checkers"]
+              if c.get("pattern") and c["pattern"] not in public}
+    assert secret, "the test split should differ from the public one"
+    repo = SUITES_DIR.parents[1]
+    tracked = subprocess.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True,
+                             check=True).stdout.split()
+    hits = []
+    for rel in tracked:
+        path = repo / rel
+        if not path.is_file() or path.stat().st_size > 5_000_000:
+            continue
+        text = path.read_text(errors="ignore")
+        hits += [rel for pat in secret if pat in text]
+    assert not hits, f"held-out seismo_agents values found in tracked files: {sorted(set(hits))}"

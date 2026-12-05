@@ -59,3 +59,25 @@ Python), once with `REPERE_USE_DOCKER_SANDBOX=1` against the locally-built
 `repere-sandbox:ci` tag — and the dual-job matches the ROADMAP P2.2
 acceptance criterion. The pre-existing `.github/workflows/evals.yml`
 runs Pixi smoke tests and is unrelated to the sandbox parity flow.
+
+## seismo_agents image (`seismo_agents.Dockerfile`) — UNTESTED
+
+The sandbox for the `seismo_agents` suite: Python 3.12, git, jq, pixi, and the seismo-agents
+plugin at commit e1eabce5 laid out as a local marketplace in `/opt/seismo-agents-marketplace`,
+without the plugin's eval files, with its pixi environment installed from `pixi.lock` so its
+tools run in a container with no network. `seismo_agents.compose.yaml` is the Inspect sandbox
+spec (`network_mode: none`, working directory `/work`). It has never been built: the authoring
+host has no Docker daemon.
+
+```bash
+docker build -f docker/seismo_agents.Dockerfile -t repere/seismo-agents:e1eabce5 docker
+# offline checks before any live run
+docker run --rm --network=none repere/seismo-agents:e1eabce5 \
+    /opt/seismo-agents-marketplace/plugins/seismo-agents/bin/seismo depth --help
+docker run --rm --network=none repere/seismo-agents:e1eabce5 \
+    test ! -e /opt/seismo-agents-marketplace/plugins/seismo-agents/evals
+pixi run -e eval inspect eval src/repere_suites/seismo_agents/inspect_tasks.py@seismo_agents \
+    -T baseline=good --model mockllm/model          # docker sandbox, no model: 1.0
+```
+
+Claude Code itself is not in the image: `inspect_swe` downloads it on the host and copies it in.

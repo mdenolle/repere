@@ -70,6 +70,7 @@ repere/
 │       ├── pipeline_regression/     # Family 2 — prompt→data numerical regression
 │       ├── dvv/                     # Family 2 — dv/v processing (codameter-backed)
 │       ├── gaia_data_downloader/    # Family 2 — data-download coding agent
+│       ├── seismo_agents/           # Family 2 — Claude Code ± the seismo-agents plugin, planted failures
 │       ├── lit_rag/                 # Family 1 — retrieval / translation / grounded QA
 │       └── orchestration/           # Family 3 — non-linear subagent workflows
 ├── config/
@@ -102,12 +103,17 @@ pixi run export-leaderboard  # builds site/data/leaderboard.json
 `pixi run test` does not need ObsPy, network access, model-provider
 credentials, or private goldens.
 
+Pixi environments: `default` (tests), `full` (adds ObsPy and plotting) and
+`eval` (adds `inspect_ai`, `inspect_swe` and the `seismo_agents` fixture
+generator; `pixi run -e eval pytest tests/test_seismo_agents_suite.py`).
+
 ## Install from PyPI
 
 ```bash
 pip install repere                     # core framework + CLI
 pip install "repere[eval,rca,plot]"    # InspectAI substrate, RCA validator, plot scorer
 pip install "repere[geo]"              # ObsPy, for the waveform-fetching suites
+pip install "repere[eval,seismo]"      # inspect_swe (Claude Code) + the seismo_agents generator
 ```
 
 The dv/v suite's scoring backend is pinned to an immutable git commit, which
@@ -215,6 +221,8 @@ The STA/LTA suite tests a seismic analysis pipeline:
 The truth set has six events across regional earthquakes, teleseisms, noise days and quarry blasts. Two are the public `validation` split, committed in `events.yaml`. The other four are the `test` split and are **not** in this repository and **not** in the wheel: their rows carry `expected_detection`, the reference `stalta_params` and the station picks, so committing them would publish the gold. They live in `$REPERE_EVAL_DATA_DIR/sta_lta_test.yaml` and are merged at load time; `_load_events(split="test")` raises a `FileNotFoundError` naming that path when the partition is absent, rather than quietly returning nothing. Several held-out entries are marked `VERIFY`; do not publish benchmark numbers until those catalog entries are validated.
 
 The rationale for starting with STA/LTA is documented in `docs/stalta_benchmark_rationale.md`. In short, this is the smallest complete earthquake-seismology coding pipeline: fetch waveform data, detect a possible event, plot the result, and explain whether the source is plausibly local/regional, teleseismic, anthropogenic, or noise.
+
+The `seismo_agents` suite (`src/repere_suites/seismo_agents/`) scores a whole coding agent: Claude Code, bare (`agent_condition = "claude-code"`) or with the seismo-agents plugin (`"claude-code+seismo-agents-0.1.0"`), on 19 planted-failure cases and their control twins (model-controlled depths, events above the surface, bimodal offsets, a seed-dependent p-value, self-pairs, pre-registration, publish, licence and region gates, imputation). The public validation split is the plugin's own suite, reproduced byte for byte by a seeded generator; the ranked test split is the same generator with a secret seed and lives in `$REPERE_EVAL_DATA_DIR`.
 
 A draft seismology domain skill is available at `.github/skills/seismo-data-agent/SKILL.md`. Runs that use it should be labeled separately from raw coding-agent runs, for example with `agent_condition = "SeismoDataAgent+skill-v0.1-draft"`. Leaderboard condition metadata are described in `docs/leaderboard_conditions.md`.
 

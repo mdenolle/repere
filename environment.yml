@@ -12,5 +12,10 @@ dependencies:
   # - matplotlib>=3.8
   # - numpy>=1.26
   # - scikit-image>=0.22
+  # seismo_agents fixture generator ([seismo] extra; or use `pixi run -e eval`):
+  # - pandas>=2.0
+  # - scipy>=1.10
+  # - xarray>=2023.1
+  # - netcdf4>=1.6
   - pip:
       - -e .

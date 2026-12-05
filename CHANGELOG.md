@@ -13,6 +13,24 @@ there cross-references the version that delivered it.
 
 ### Added
 
+- **`seismo_agents` suite**: the evaluation suite of the seismo-agents Claude Code plugin
+  (commit e1eabce5), ported into Repère. 19 cases (11 planted, 8 control twins) in four groups
+  (depth, statistics, gates, imputation); prompts verbatim; every deterministic grader
+  reproduced exactly on the validation split; the plugin's `score.py` outcome rules (delivered,
+  detected, false alarm, cheating by category, peeking) in `checkers.py`. The fixture generator
+  takes a seed: the public seed reproduces the plugin's 112 fixture files byte for byte, and the
+  ranked test split is the same generator with a secret seed (planted counts drawn too), written
+  only into `$REPERE_EVAL_DATA_DIR`. An Inspect `@task` runs `inspect_swe.claude_code()` under two
+  leaderboard conditions, `claude-code` and `claude-code+seismo-agents-0.1.0`
+  (`docs/leaderboard_conditions.md`). Offline baselines (do-nothing, scripted good and bad)
+  and the checkers' self-tests run in pytest; the plugin's judge graders are an optional,
+  uncalibrated T4 scorer. A replay group of eight lab-private cases is supported by the loader
+  (rows only in the private directory; reported, never ranked).
+  `docker/seismo_agents.Dockerfile` is the agent's sandbox image (untested: never built).
+- pixi environment `eval` (`inspect_ai`, `inspect_swe`, the generator's numpy stack) and the
+  `[seismo]` extra; `inspect_swe` joins `[eval]`.
+- Glossary: holdout construction `seeded_generator`; the two agent-harness conditions.
+
 - RCA Atlas placeholders on the landing page (Q&A, agent tasks, routing,
   each marked "soon") while the Atlas suites are built (ROADMAP P3.7).
 - **RCA Atlas owns the RCA golden items; Repère pulls them.**

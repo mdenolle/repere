@@ -30,7 +30,8 @@ review priorities below, don't post it.
    coverage of unchanged code.
 5. **Optional-extras gating.** This repo defines optional-dependency
    extras in `pyproject.toml` (currently `[test]`, `[geo]`, `[plot]`,
-   `[dev]`; future PRs may add more — e.g. `[eval]` for `inspect_ai`).
+   `[dev]`, `[rca]`, `[eval]` for `inspect_ai` and `inspect_swe`, and
+   `[seismo]` for the seismo_agents fixture generator).
    Any code that imports an optional-only library (e.g. `obspy`,
    `matplotlib`, `scikit-image`, `numpy`, or any future addition) must
    do so lazily (inside a function body) or be gated behind an

@@ -72,7 +72,10 @@ inspect eval src/repere_suites/lit_rag/agent_tasks.py@retrieval_agent \
 
 The `[eval]` extra is required (`pip install -e ".[eval]"`); the registry,
 metrics, and literature modules import `inspect_ai` lazily so the rest of the
-package stays importable without it.
+package stays importable without it. The same extra brings `inspect_swe`, which
+runs a whole coding agent (Claude Code) as the solver: the `seismo_agents` suite
+uses it to score Claude Code with and without a domain plugin (pixi environment
+`eval`; see `src/repere_suites/seismo_agents/README.md`).
 
 ## 4. Score two axes, not one
 

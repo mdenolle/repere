@@ -1,0 +1,13 @@
+# Inspect sandbox for the seismo_agents suite (inspect_tasks.py, sandbox_kind=docker).
+# UNTESTED: the image has never been built. Build it first:
+#   docker build -f docker/seismo_agents.Dockerfile -t repere/seismo-agents:e1eabce5 docker
+services:
+  default:
+    image: repere/seismo-agents:e1eabce5
+    x-local: true          # a locally built image: Inspect must not try to pull it
+    network_mode: none     # the plugin's tools run from the prebuilt pixi environment
+    working_dir: /work
+    init: true
+    command: sleep infinity
+    cpus: 2
+    mem_limit: 4g
