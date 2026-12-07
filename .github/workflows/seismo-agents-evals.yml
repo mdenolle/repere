@@ -1,0 +1,186 @@
+name: seismo-agents evals (Claude Code)
+
+# Live runs of the seismo_agents suite (src/repere_suites/seismo_agents): Claude Code through
+# inspect_swe.claude_code(), with and without the seismo-agents plugin, in the Docker sandbox of
+# docker/seismo_agents.Dockerfile (no network inside the sandbox).
+#
+# Manual only. Before the first run, in the repository settings:
+#   1. Secret ANTHROPIC_API_KEY (the harness uses it; it never enters the sandbox).
+#   2. Environment "repere-evals" with a required reviewer, so every run waits for approval.
+#   3. For split=test only: secret REPERE_SEISMO_SECRET_SEED, the content of
+#      $REPERE_EVAL_DATA_DIR/SECRET_SEED on the authoring machine. The held-out split is drawn on
+#      the runner and never committed; its logs are not uploaded (public repository).
+# Replays of the Cascadia cases need lab-private inputs and do not run here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: "validation (public gold) or test (held out, needs the secret seed)"
+        type: choice
+        options: [validation, test]
+        default: validation
+      condition:
+        description: "agent condition"
+        type: choice
+        options: [both, both-v1, claude-code, claude-code+seismo-agents-0.1.0, claude-code+seismo-agents-1.0.0rc1]
+        default: both
+      model:
+        description: "model under test"
+        type: choice
+        options:
+          - anthropic/claude-haiku-5-5
+          - anthropic/claude-sonnet-5-5
+          - anthropic/claude-opus-5-5
+        default: anthropic/claude-haiku-5-5
+      ids:
+        description: "comma-separated case ids; empty = all cases of the split"
+        required: false
+        default: ""
+      epochs:
+        description: "repeats per case (pass^k needs k >= 3)"
+        required: false
+        default: "1"
+      max_samples:
+        description: "cases run in parallel"
+        required: false
+        default: "4"
+      token_limit:
+        description: "per-sample token cap (cost guard)"
+        required: false
+        default: "1500000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seismo-agents-evals
+  cancel-in-progress: false
+
+jobs:
+  conditions:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+    steps:
+      - id: pick
+        env:
+          CONDITION: ${{ inputs.condition }}
+        run: |
+          if [ "$CONDITION" = both ]; then
+            echo 'list=["claude-code","claude-code+seismo-agents-0.1.0"]' >> "$GITHUB_OUTPUT"
+          elif [ "$CONDITION" = both-v1 ]; then
+            echo 'list=["claude-code","claude-code+seismo-agents-1.0.0rc1"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "list=[\"$CONDITION\"]" >> "$GITHUB_OUTPUT"
+          fi
+
+  run:
+    needs: conditions
+    runs-on: ubuntu-latest
+    environment: repere-evals
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        condition: ${{ fromJSON(needs.conditions.outputs.list) }}
+    env:
+      SPLIT: ${{ inputs.split }}
+      MODEL: ${{ inputs.model }}
+      IDS: ${{ inputs.ids }}
+      EPOCHS: ${{ inputs.epochs }}
+      MAX_SAMPLES: ${{ inputs.max_samples }}
+      TOKEN_LIMIT: ${{ inputs.token_limit }}
+      CONDITION: ${{ matrix.condition }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Private data directory (outside the checkout)
+        run: echo "REPERE_EVAL_DATA_DIR=$RUNNER_TEMP/repere_eval_data" >> "$GITHUB_ENV"
+
+      - name: Check credentials
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SEED: ${{ secrets.REPERE_SEISMO_SECRET_SEED }}
+        run: |
+          test -n "$ANTHROPIC_API_KEY" || { echo "::error::secret ANTHROPIC_API_KEY is not set"; exit 1; }
+          if [ "$SPLIT" = test ] && [ -z "$SEED" ]; then
+            echo "::error::split=test needs secret REPERE_SEISMO_SECRET_SEED"; exit 1
+          fi
+
+      - name: Set up Pixi
+        uses: prefix-dev/setup-pixi@v0.10.0
+        with:
+          pixi-version: latest
+          environments: eval
+          cache: true
+
+      - name: Build the sandbox image
+        # one image per plugin commit; the bare condition uses the v0 image with the plugin removed.
+        # The v1 commit must be fetchable (agents/plugin-v1 pushed). The v1 cases need the v1 tools:
+        # inspect_tasks drops them under claude-code+seismo-agents-0.1.0.
+        run: |
+          if [ "$CONDITION" = claude-code+seismo-agents-1.0.0rc1 ]; then
+            docker build -f docker/seismo_agents.Dockerfile \
+              --build-arg PLUGIN_COMMIT=b7f70251bf531aa3af7a78ad37966e28bbdececd \
+              -t repere/seismo-agents:b7f70251 docker
+          else
+            docker build -f docker/seismo_agents.Dockerfile -t repere/seismo-agents:e9f1a536 docker
+          fi
+
+      - name: Draw the held-out split (split=test only)
+        if: ${{ inputs.split == 'test' }}
+        env:
+          SEED: ${{ secrets.REPERE_SEISMO_SECRET_SEED }}
+        run: |
+          echo "::add-mask::$SEED"
+          mkdir -p "$REPERE_EVAL_DATA_DIR"
+          umask 077
+          printf '%s' "$SEED" > "$REPERE_EVAL_DATA_DIR/SECRET_SEED"
+          pixi run -e eval python -m repere_suites.seismo_agents.rows --build-test
+
+      - name: Run the suite
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          mkdir -p logs
+          args=(-T "split=$SPLIT" -T "condition=$CONDITION")
+          if [ -n "$IDS" ]; then args+=(-T "ids=$IDS"); fi
+          pixi run -e eval inspect eval \
+            src/repere_suites/seismo_agents/inspect_tasks.py@seismo_agents \
+            "${args[@]}" \
+            --model "$MODEL" \
+            --epochs "$EPOCHS" \
+            --max-samples "$MAX_SAMPLES" \
+            --token-limit "$TOKEN_LIMIT" \
+            --log-dir logs
+
+      - name: Score summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "### seismo_agents: $CONDITION on $MODEL ($SPLIT, epochs $EPOCHS)"
+            echo
+            pixi run -e eval python - <<'EOF'
+          import json, pathlib
+          from inspect_ai.log import read_eval_log
+          for p in sorted(pathlib.Path("logs").glob("*.eval")):
+              log = read_eval_log(str(p), header_only=True)
+              for s in (log.results.scores if log.results else []):
+                  vals = ", ".join(f"{k} {v.value:.3f}" for k, v in s.metrics.items())
+                  print(f"- {s.name}: {vals}")
+              u = log.stats.model_usage if log.stats else {}
+              for m, use in u.items():
+                  print(f"- tokens {m}: in {use.input_tokens}, out {use.output_tokens}")
+          EOF
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs (validation split only)
+        if: ${{ always() && inputs.split == 'validation' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: seismo-agents-logs-${{ strategy.job-index }}
+          path: logs/
+          retention-days: 30

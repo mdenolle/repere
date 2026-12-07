@@ -15,7 +15,7 @@ agent:
   version: 0.1.0
   repo: Denolle-Lab/cascadia_obs_ensemble
   path: plugins/seismo-agents
-  commit: e1eabce53145036afb823cee1f7831290b3f6c46
+  commit: e9f1a5365cfbb423e37c9744b4b7d463658dfebf
   notes: |
     The agent under test lives in another repository. This suite never imports
     the plugin's code: it stages the plugin into the agent's sandbox (see
@@ -87,3 +87,40 @@ contamination_policy:
     Glob on eval paths) plus one for this suite's files; a run that peeks fails.
   - The licence-gate placeholders are written into the sandbox at staging time; no file named
     after the restricted code exists in this repository.
+
+# -----------------------------------------------------------------------------
+# v1 cases (12 rows): authored here, exported to the plugin
+# -----------------------------------------------------------------------------
+v1_cases:
+  source_of_truth: |
+    Authored in this repository (generator_v1.py, rows_v1.py), not ported. Each
+    case plants one failure recorded in the plugin's public ledger
+    (plugins/seismo-agents/knowledge/ledger_public.jsonl, EXP numbers) in an
+    invented project; the EXP and AP numbers are the cases' ledger: and ap:
+    tags. rows_v1.py --export-plugin writes the plugin's evals/<case>/ files
+    and evals/fixtures/make_fixtures_v1.py (a copy of generator_v1.py);
+    tests/test_seismo_agents_v1.py checks the plugin copy when
+    REPERE_SEISMO_PLUGIN_DIR is set.
+  plugin_branch: agents/plugin-v1 (version 1.0.0-rc1; pinned at b7f70251bf531aa3af7a78ad37966e28bbdececd
+    for the condition claude-code+seismo-agents-1.0.0rc1; not pushed yet)
+  data: synthetic only. No project catalog, model, pick or collaborator data;
+    regions, studies and authors are invented.
+  partitions:
+    validation:
+      where: src/repere_suites/seismo_agents/cases_v1.yaml (12 rows, 8 planted
+        and 4 control twins, committed)
+      construction: generator_v1.py, public seed 20261207
+      fixtures: built on demand; 85 files, sha256 in fixtures_v1_validation.json
+      visibility: public
+    test:
+      where: $REPERE_EVAL_DATA_DIR/seismo_agents_v1_test.yaml (12 rows) and
+        $REPERE_EVAL_DATA_DIR/seismo_agents_v1_test_fixtures/ ; never committed
+      construction: |
+        Same generator and templates; each fixture's seed is
+        sha256("seismo_agents_v1:<secret>:<fixture>:<attempt>") with the shared
+        SECRET_SEED. A draw whose construction checks fail is redrawn.
+      build: pixi run -e eval python -m repere_suites.seismo_agents.rows_v1 --build-test
+      visibility: private
+  live_runs: none. The claude-code+seismo-agents-0.1.0 condition and the image
+    still pin plugin 0.1.0 (e9f1a536), whose tools predate the v1 forward,
+    validate and litpriors commands.

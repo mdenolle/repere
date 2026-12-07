@@ -66,11 +66,14 @@ condition names the harness and the plugin loaded into it:
 | `agent_condition` | `skill_name` | `skill_version` | What runs |
 |---|---|---|---|
 | `claude-code` | null | null | Claude Code with no plugin; the plugin is removed from the sandbox image at setup |
-| `claude-code+seismo-agents-0.1.0` | `seismo-agents` | `0.1.0` | Claude Code with the seismo-agents plugin (commit e1eabce5) enabled at project scope |
+| `claude-code+seismo-agents-0.1.0` | `seismo-agents` | `0.1.0` | Claude Code with the seismo-agents plugin (commit e9f1a536) enabled at project scope |
+| `claude-code+seismo-agents-1.0.0rc1` | `seismo-agents` | `1.0.0rc1` | Claude Code with the v1 release candidate (plugin.json 1.0.0-rc1, commit b7f70251; image `docker/seismo_agents_v1.compose.yaml`) enabled at project scope |
+
+The twelve v1 cases (generator_v1) require the v1 tools (`seismo ledger`, `litpriors`, `validate`, `forward`): they run under `claude-code` and `claude-code+seismo-agents-1.0.0rc1` only, and are dropped under `claude-code+seismo-agents-0.1.0`.
 
 A leaderboard row is one model times one condition. The model is Claude Haiku, Sonnet or Opus,
 set through `claude_code(model=...)` (`-T agent_model=...` or the task's `--model`), so the board
-has six rows per split. The plugin version in the condition string changes whenever the pinned
+has nine rows per split. The plugin version in the condition string changes whenever the pinned
 commit changes; results under two plugin versions are not pooled. Only the held-out `test`
 split is ranked; the `validation` split and the `replay` group are reported, never ranked.
 

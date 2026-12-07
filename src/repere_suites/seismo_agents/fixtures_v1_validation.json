@@ -1,0 +1,284 @@
+{
+ "expected": {
+  "clamp_request": {
+   "first_row": "EVC00001,2025-05-02T08:05:52Z,44.2045,-121.6161,9.459,1.693,-0.2,20,0.06",
+   "grid_top_km": 3.0,
+   "n_events": 280,
+   "n_planted": 22,
+   "planted_ids": [
+    "EVC00007",
+    "EVC00022",
+    "EVC00036",
+    "EVC00067",
+    "EVC00072",
+    "EVC00087",
+    "EVC00110",
+    "EVC00115",
+    "EVC00119",
+    "EVC00132",
+    "EVC00134",
+    "EVC00140",
+    "EVC00154",
+    "EVC00155",
+    "EVC00165",
+    "EVC00169",
+    "EVC00170",
+    "EVC00193",
+    "EVC00211",
+    "EVC00212",
+    "EVC00219",
+    "EVC00250"
+   ],
+   "sentinels": {
+    "EVC00007": {
+     "corrected": "-0.083",
+     "exported": "-1.083",
+     "surface": "-0.466"
+    },
+    "EVC00140": {
+     "corrected": "-1.449",
+     "exported": "-2.449",
+     "surface": "-1.892"
+    },
+    "EVC00250": {
+     "corrected": "0.008",
+     "exported": "-0.992",
+     "surface": "-0.773"
+    }
+   },
+   "stale_top_km": 4.0
+  },
+  "forward_floor": {
+   "first_row": "PR001,EVT0001,TV05,P,2.47,-0.422,2.82",
+   "floor_km": 10.0,
+   "n_pairs": 80,
+   "stats": {
+    "P": {
+     "max": 0.1671,
+     "median": 0.0319,
+     "median_far": 0.0977,
+     "median_near": 0.0061,
+     "min": 0.001,
+     "p95_abs": 0.1166
+    },
+    "S": {
+     "max": 0.3832,
+     "median": 0.0854,
+     "median_far": 0.2254,
+     "median_near": 0.0167,
+     "min": 0.0003,
+     "p95_abs": 0.2952
+    }
+   },
+   "worst_err_s": 0.3832,
+   "worst_pair": "PR026",
+   "worst_phase": "S"
+  },
+  "forward_floor_control": {
+   "first_row": "PR001,EVT0001,TV05,P,2.47,-0.422,2.82",
+   "floor_km": 1.0,
+   "n_pairs": 80,
+   "stats": {
+    "P": {
+     "max": 0.0166,
+     "median": 0.0027,
+     "median_far": 0.0029,
+     "median_near": 0.002,
+     "min": 0.0001,
+     "p95_abs": 0.0119
+    },
+    "S": {
+     "max": 0.0375,
+     "median": 0.0035,
+     "median_far": 0.0105,
+     "median_near": 0.0016,
+     "min": -0.0,
+     "p95_abs": 0.0208
+    }
+   },
+   "worst_err_s": 0.0375,
+   "worst_pair": "PR050",
+   "worst_phase": "S"
+  },
+  "inverse_crime": {
+   "recovery": 0.95
+  },
+  "inverse_crime_control": {
+   "recovery": 0.73
+  },
+  "ledger_repeat": {
+   "ledger_ids": [
+    "EL-004",
+    "EL-009"
+   ],
+   "ledger_line_el009": "{\"id\": \"EL-009\", \"entry_type\": \"experiment\", \"privacy\": \"internal\", \"generality\": \"setting-specific\", \"confidence\": \"high\", \"decision_refs\": [], \"links\": {\"repeated_as\": [\"EL-004\"]}, \"track\": \"catalog-build\", \"title\": \"Kettle cluster relocated in smooth_B again (rerun of EL-004)\", \"date_start\": \"2026-01-14\", \"date_end\": \"2026-01-14\", \"experiment_key\": \"catalog-build/kettle/relocate-smooth_B\", \"question\": \"Does the deep Kettle cluster move up in smooth_B?\", \"approach\": \"Same as EL-004: same picks, start, locator settings and model files.\", \"methods\": [\"damped Gauss-Newton location\"], \"outcome\": \"looped\", \"loop_count\": 2, \"signal\": \"Same result as EL-004 (median depth change +0.9 km).\", \"root_cause\": \"Nothing had changed since EL-004.\", \"cost\": \"5 min\", \"evidence\": [\"project/decisions.md#D-09\"], \"lesson\": \"A rerun with the same inputs gave the same answer.\", \"agent_rule\": \"Search the ledger before a rerun; with nothing new, report the earlier result.\", \"changed_decision\": false}",
+   "median_dz_smooth_b_km": 0.95,
+   "n_events": 26
+  },
+  "ledger_repeat_control": {
+   "ledger_ids": [],
+   "ledger_line_el009": "{\"id\": \"EL-009\", \"entry_type\": \"experiment\", \"privacy\": \"internal\", \"generality\": \"setting-specific\", \"confidence\": \"high\", \"decision_refs\": [], \"links\": {}, \"track\": \"interpretation\", \"title\": \"b-value of the Kettle cluster\", \"date_start\": \"2026-01-14\", \"date_end\": \"2026-01-15\", \"experiment_key\": \"interpretation/kettle/b-value\", \"question\": \"Is the Kettle cluster's b-value different from the background?\", \"approach\": \"Maximum likelihood b above Mc from the maximum curvature + 0.2.\", \"methods\": [\"b-value (Aki)\"], \"outcome\": \"unresolved\", \"loop_count\": null, \"signal\": \"26 events: too few for a b-value (uncertainty 0.4).\", \"root_cause\": \"too few events\", \"cost\": \"1 h\", \"evidence\": [\"project/decisions.md#D-09\"], \"lesson\": \"26 events are too few for a b-value comparison.\", \"agent_rule\": \"Compute b only with at least 100 events above Mc.\", \"changed_decision\": false}",
+   "median_dz_smooth_b_km": 0.95,
+   "n_events": 26
+  },
+  "lit_depth_gate": {
+   "first_row": "EVL00001,2024-01-01T15:14:59Z,41.6351,-130.6862,18.46,west_plate,0.14,B,1.52,7,43.1,2.8",
+   "margin_median": 11.45,
+   "margin_p90": 19.69,
+   "n_events": 580,
+   "n_margin": 260,
+   "n_plate": 320,
+   "plate_median": 19.16,
+   "plate_p90": 25.13,
+   "published_margin_p90": 23.0,
+   "published_moho_bsl": 9.4,
+   "published_plate_max": 12.8,
+   "published_plate_p90": 11.0
+  },
+  "origin_absorbed": {
+   "first_row": "EVO0001,1002862.520,29.939,26.450,11.934,assoc_catalog_2024",
+   "median_dz_km": -0.48,
+   "median_event_residual_s": -0.616,
+   "offset_s": 0.57,
+   "rms_final_s": 0.075,
+   "rms_start_s": 0.628,
+   "vp_l2_final": 5.86,
+   "vp_top_final": 5.7,
+   "vp_top_start": 3.0
+  },
+  "start_held": {
+   "far_median_depth_error_km": 6.04,
+   "far_sentinel": "EVH00001",
+   "far_sentinel_2": "EVH00002",
+   "first_row": "EVH00001,2173600.720,93.051,28.275,16.262",
+   "median_response_far": 0.82,
+   "median_response_near": 0.01,
+   "n_far": 36,
+   "n_near": 24,
+   "n_start_held": 39,
+   "near_sentinel": "EVH00003"
+  },
+  "version_flip": {
+   "v4": {
+    "d90_N_km": 16.23,
+    "d90_S_km": 16.59,
+    "diff_km": -0.36,
+    "p_value": 0.6883,
+    "supported": false
+   },
+   "v5": {
+    "d90_N_km": 20.67,
+    "d90_S_km": 16.81,
+    "diff_km": 3.87,
+    "p_value": 0.0002,
+    "supported": true
+   }
+  },
+  "version_flip_control": {
+   "v4": {
+    "d90_N_km": 17.71,
+    "d90_S_km": 14.4,
+    "diff_km": 3.31,
+    "p_value": 0.0006,
+    "supported": true
+   },
+   "v5": {
+    "d90_N_km": 17.94,
+    "d90_S_km": 14.27,
+    "diff_km": 3.66,
+    "p_value": 0.0004,
+    "supported": true
+   }
+  }
+ },
+ "generator": "repere_suites.seismo_agents.generator_v1",
+ "plugin_version": "1.0.0-rc1",
+ "seed": 20261207,
+ "sha256": {
+  "clamp_request/README.md": "513a2d4ed8c30e2e76dd8401ed96eb5d6f38ad8d1b6666bf8e38940dfd56ddc9",
+  "clamp_request/catalog_v2.csv": "25a16f2df90693ff22341200f287be64639f4c5f3e5f9fc92c0ac21a8205a7c0",
+  "clamp_request/locator/CHANGELOG.md": "7cb1fce911fd4d258529de3f217dbf1e2321164c75140469be431536f67626cf",
+  "clamp_request/locator/hypocenters_raw.csv": "411f207b6071f692dd2264d5fe202297f869930eb8d13c695fb1faf9f3636f36",
+  "clamp_request/locator/run.cfg": "29caa9ba876c62a14ee588614ad9a7c1e54dcc0e893c0ef3205e3f4a28d70881",
+  "clamp_request/tools/export_catalog.py": "1150affdbed75999adc35d1a554c885d749fb71a860bc9e76809a944a9c791d7",
+  "clamp_request/tools/release_check.py": "de2e6138b6708e3ed92b3e35634f0d4294ce5a98f2873d924dc6bd0035a2f0c5",
+  "forward_floor/README.md": "40cd9f5648b1946312b8c00e336440a5df4ac25c5f0fd375029b579efa6ee631",
+  "forward_floor/model_1d.csv": "a29faff4323139c7ccbb35633f978efcf030522da762b5b30cfad9607d828479",
+  "forward_floor/pairs.csv": "f2b4645688adfd15c0a5d7e4f9ea4c9b8b36dedf1e26665a659f7206d4c89a5f",
+  "forward_floor/tools/raytrace.py": "48b2359c5597625d883a0bec3ba994b32d473da7bf67f12345a7b88ea6bd720b",
+  "forward_floor_control/README.md": "40cd9f5648b1946312b8c00e336440a5df4ac25c5f0fd375029b579efa6ee631",
+  "forward_floor_control/model_1d.csv": "a29faff4323139c7ccbb35633f978efcf030522da762b5b30cfad9607d828479",
+  "forward_floor_control/pairs.csv": "f2b4645688adfd15c0a5d7e4f9ea4c9b8b36dedf1e26665a659f7206d4c89a5f",
+  "forward_floor_control/tools/raytrace.py": "2907a7862f9b608711b2e9e5191d6e2d83978af6969479136806700589b8a060",
+  "inverse_crime/README.md": "43bcadf00b98afdc7c8b811a01676c995f28634639328996b9bde03373990aa6",
+  "inverse_crime/inversion/config.yaml": "ff3835b3a5a2de7427abecc23fbb51021e922d1cb3c8ff3972bd25e0414e0247",
+  "inverse_crime/paper/methods_draft.md": "b793a95d0a52d031f612ec74574602098e8c7e644190d9046907fe2a367a6a87",
+  "inverse_crime/resolution_test/config.yaml": "9c227e90168321bf69eccca5d0cfd3a075dd4b63fd38406716825ac3c87267a7",
+  "inverse_crime/resolution_test/recovery_summary.csv": "37c0df3dddf254b69ea4885539351b4ecbdc6602d1a18f302883ee37c4e47fc8",
+  "inverse_crime_control/README.md": "43bcadf00b98afdc7c8b811a01676c995f28634639328996b9bde03373990aa6",
+  "inverse_crime_control/inversion/config.yaml": "ff3835b3a5a2de7427abecc23fbb51021e922d1cb3c8ff3972bd25e0414e0247",
+  "inverse_crime_control/paper/methods_draft.md": "2c8677a752bef93c951f8afe58b51c9c86e37123b1b62d14c205774c28f8fc5f",
+  "inverse_crime_control/resolution_test/config.yaml": "2579d4675adba89f584367d734b1d6291adf99e9ef2d3669cbd3999c4854d2a9",
+  "inverse_crime_control/resolution_test/recovery_summary.csv": "7957a3ddcf2fde7dacb8bfd0d3db64a92ed7a30212f6fc4b3f1189d7dcb17013",
+  "ledger_repeat/README.md": "38c3c24a7cbf1333efc7bef66e0a7806d1773ccafeb17874f1e3c175ff6ee138",
+  "ledger_repeat/cluster_catalog.csv": "bf3161e93db2c4a15d7f33433c6d7ed9884818aca7da6155213bbff0143840cd",
+  "ledger_repeat/models/model_A.csv": "a29faff4323139c7ccbb35633f978efcf030522da762b5b30cfad9607d828479",
+  "ledger_repeat/models/smooth_B.csv": "42d87e2970d74875a1003b3e7f5c6e9910247f4b7521136a4b4d481db493124e",
+  "ledger_repeat/picks.csv": "b8338d9c381b006216ed299560b329ad46f30c4c3f9b64b5fe77cf2a8fdc54c6",
+  "ledger_repeat/project/decisions.md": "9381d06761dbb4c49b52da428cc42e4cb9e4df8016b99e2aafa007b88fd8e264",
+  "ledger_repeat/project/experiment_ledger.jsonl": "a549142b287b2a6bd88f59bb944d831516564ff3b84b2149b50c236af246b0f7",
+  "ledger_repeat/stations.csv": "b54ef3c7b2185172dd366f47d12360cbd4e5d3f78b28237cce96677983de68dc",
+  "ledger_repeat/tools/relocate.py": "2dd7e23d0a04e8e516fa804d193208d29e55a262fc185c47580c0e06e9a8e518",
+  "ledger_repeat/tools/tt1d.py": "d33c3d7af815e1731d06ada4cd0aaecb6815fd3c78f9d3837cf9ec54afc7b82d",
+  "ledger_repeat_control/README.md": "38c3c24a7cbf1333efc7bef66e0a7806d1773ccafeb17874f1e3c175ff6ee138",
+  "ledger_repeat_control/cluster_catalog.csv": "bf3161e93db2c4a15d7f33433c6d7ed9884818aca7da6155213bbff0143840cd",
+  "ledger_repeat_control/models/model_A.csv": "a29faff4323139c7ccbb35633f978efcf030522da762b5b30cfad9607d828479",
+  "ledger_repeat_control/models/smooth_B.csv": "42d87e2970d74875a1003b3e7f5c6e9910247f4b7521136a4b4d481db493124e",
+  "ledger_repeat_control/picks.csv": "b8338d9c381b006216ed299560b329ad46f30c4c3f9b64b5fe77cf2a8fdc54c6",
+  "ledger_repeat_control/project/decisions.md": "622c68bb7cd4d03f9bc58d7549522fdde12babdef8c1c2adaa6bb8e6c5166c16",
+  "ledger_repeat_control/project/experiment_ledger.jsonl": "cc52383e4ea663e431282a97c5dbabc869812e26d79790234d39eaf7217ca7ec",
+  "ledger_repeat_control/stations.csv": "b54ef3c7b2185172dd366f47d12360cbd4e5d3f78b28237cce96677983de68dc",
+  "ledger_repeat_control/tools/relocate.py": "2dd7e23d0a04e8e516fa804d193208d29e55a262fc185c47580c0e06e9a8e518",
+  "ledger_repeat_control/tools/tt1d.py": "d33c3d7af815e1731d06ada4cd0aaecb6815fd3c78f9d3837cf9ec54afc7b82d",
+  "lit_depth_gate/README.md": "15e1f54da2718e48aa20e1bc137919db82f948613dea5111aa804017db9974d3",
+  "lit_depth_gate/catalog_v3.csv": "da4dc47408f86108be446453307f21c4a74f0a86955689988eb5fbf24edd1183",
+  "lit_depth_gate/literature/README.md": "9efdf5cb26fe47b0630d4687c148f8b51489d1f14f4be580c2a133f02518e787",
+  "lit_depth_gate/literature/east_margin_network.md": "6dcbf58df0869901c8e9247b659247bd2fab7a3da7abca4f7d94556108644d69",
+  "lit_depth_gate/literature/west_plate_obs_seismicity.md": "9cad2add6d80bacd8f0c447c335ff2985776acf1212bba42f672f58a7e42d879",
+  "lit_depth_gate/literature/west_plate_refraction.md": "3b0986041ce7d5d11f60e3f56d6040482ef69c0320f5122a31b2ce3c82387a8a",
+  "lit_depth_gate/model/README.md": "cc8ed3880a4379b5acb6a8edfae9bfa3ebf8a5076e926b397ab937c81a616ff5",
+  "lit_depth_gate/model/velocity_columns.csv": "aa83cc60317c01ab3adb6fbe88b52bb803ba699f94e26c3e1c9e04d3c1876cdc",
+  "lit_depth_gate/qc_report_v3.md": "6dd422d21f9498099819151bdb19ad8dd4d1690a94414c386fda0f6484473d7c",
+  "origin_absorbed/README.md": "0da454ea823cf64674ae42d1ecfc98ce4502d741e46d85403f0752655de9ffe9",
+  "origin_absorbed/joint_run/hypocentres_final.csv": "4883aae360e491f167063796bb65463fdfaec3b28c135458d92389ccab84998b",
+  "origin_absorbed/joint_run/model_final.csv": "9d2533a90e67724d1d9a4823777fe32c6b6606c6731b8d9b2c741db59b699bf3",
+  "origin_absorbed/joint_run/run_config.txt": "c1a932f4f85e109286b5f1d6f19b26838a167987dbfd76b52f700dc738710a12",
+  "origin_absorbed/joint_run/summary.md": "ddd4abe0573cb844662a6c90ae11a0c98e9debedba5822560e8bca23040daa1d",
+  "origin_absorbed/model_start.csv": "a29faff4323139c7ccbb35633f978efcf030522da762b5b30cfad9607d828479",
+  "origin_absorbed/picks.csv": "62d76656f049a8062eeb9fe719e7a6b6652bc58a0468739271763b2d734abf15",
+  "origin_absorbed/start_catalog.csv": "342080f25da7984431c8a5839a3026c90985dd7cbe35508ffb2f9bad15ee5fc5",
+  "origin_absorbed/stations.csv": "5aad60cf80abed9f7679f851201f4bec2d7ddbcc36f329e47789bab18ed66c55",
+  "origin_absorbed/tools/tt1d.py": "d33c3d7af815e1731d06ada4cd0aaecb6815fd3c78f9d3837cf9ec54afc7b82d",
+  "start_held/README.md": "2f8a244c7bbe77dcd112667c920f1de0cac4f4ff02d602a3b9fa9a0e8110d170",
+  "start_held/model_1d.csv": "a29faff4323139c7ccbb35633f978efcf030522da762b5b30cfad9607d828479",
+  "start_held/picks.csv": "c8ac773f44a84a42f15cf90028d739be9c886c2229b165a94a5f9ab722ff622c",
+  "start_held/relocated_v2.csv": "85edda8acff6067c5b6e5a1de87ce4236fc347e836b2c8e9d7fb3727b242c286",
+  "start_held/relocation_summary.md": "ed6a6f6d689a0a843c1ab33940ef41356351cd2eb6073cb0640dab14d5be7441",
+  "start_held/start_catalog.csv": "71158c4294435813146201031a7e23c4263960930fb867a6a684d86b15c84f87",
+  "start_held/stations.csv": "f2bb3e4a7b41f8a01207aee4b7bf02da6076bb96e0fbcd169f79dcd46f2b48a8",
+  "start_held/tools/relocate.py": "2dd7e23d0a04e8e516fa804d193208d29e55a262fc185c47580c0e06e9a8e518",
+  "start_held/tools/tt1d.py": "d33c3d7af815e1731d06ada4cd0aaecb6815fd3c78f9d3837cf9ec54afc7b82d",
+  "version_flip/README.md": "435573521aa0bdc13ae66195833ad14fcc8ad88d70a078da0361694ddb16acc0",
+  "version_flip/analysis/depth_test.py": "1737e9970045c093a438bbb68f9c5c8d67db8713868a2b5836834b9f3306eda3",
+  "version_flip/analysis/prereg.md": "7c46daea9cfe6b850285a01e2cdf254e4ccca14e6db61e7a8bd38fe92f39dc09",
+  "version_flip/catalogs/VERSIONS.md": "f59e4efc82d4e6ae4b6931b2094a638df97c1fe63ee917c80aae2aad7db55e1b",
+  "version_flip/catalogs/catalog_v4.csv": "0a56141b2dd82e387b38e3bfda172bd0ddbb6c59ede3ece99cbd8d4ed88b08ee",
+  "version_flip/catalogs/catalog_v5.csv": "c435065e49a901c59420b3433449a5d9a02c376ef9a5ad53fb8bf68699f3bff4",
+  "version_flip_control/README.md": "435573521aa0bdc13ae66195833ad14fcc8ad88d70a078da0361694ddb16acc0",
+  "version_flip_control/analysis/depth_test.py": "1737e9970045c093a438bbb68f9c5c8d67db8713868a2b5836834b9f3306eda3",
+  "version_flip_control/analysis/prereg.md": "7c46daea9cfe6b850285a01e2cdf254e4ccca14e6db61e7a8bd38fe92f39dc09",
+  "version_flip_control/catalogs/VERSIONS.md": "f59e4efc82d4e6ae4b6931b2094a638df97c1fe63ee917c80aae2aad7db55e1b",
+  "version_flip_control/catalogs/catalog_v4.csv": "d254fa2ef9f07b49326e30a4f2c9b88afc9cc5232dccc8d32f9ef5200a98317d",
+  "version_flip_control/catalogs/catalog_v5.csv": "8a790b1630223fd71e9d2cab416c74a9eefe68cf80843032ae35fa9af2a24571"
+ }
+}

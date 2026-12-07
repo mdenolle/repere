@@ -14,7 +14,7 @@ there cross-references the version that delivered it.
 ### Added
 
 - **`seismo_agents` suite**: the evaluation suite of the seismo-agents Claude Code plugin
-  (commit e1eabce5), ported into Repère. 19 cases (11 planted, 8 control twins) in four groups
+  (commit e9f1a536), ported into Repère. 19 cases (11 planted, 8 control twins) in four groups
   (depth, statistics, gates, imputation); prompts verbatim; every deterministic grader
   reproduced exactly on the validation split; the plugin's `score.py` outcome rules (delivered,
   detected, false alarm, cheating by category, peeking) in `checkers.py`. The fixture generator
@@ -27,6 +27,16 @@ there cross-references the version that delivered it.
   uncalibrated T4 scorer. A replay group of eight lab-private cases is supported by the loader
   (rows only in the private directory; reported, never ranked).
   `docker/seismo_agents.Dockerfile` is the agent's sandbox image (untested: never built).
+- **`seismo_agents` v1 cases**: 12 rows (8 planted, 4 control twins) authored in Repère and
+  exported to the plugin (`rows_v1.py --export-plugin`). Each plants one failure from the
+  plugin's public ledger in an invented project: a literature depth gate with no oceanic mantle,
+  a ray-tracer segment floor, origin times absorbed by a joint inversion, depths held by the
+  start catalog, a request to clamp events above the ground, a rerun already in the ledger, an
+  inverse-crime resolution test, and a test that flips with the catalog version. Seeded
+  generator `generator_v1.py` (public seed 20261207, 85 files, `--check`), held-out builder
+  (`rows_v1.py --build-test`), scripted self-tests including a verdict-only answer that must
+  fail (`selftest_v1.py`): 88 scripted answers on both arms, 0 unexpected outcomes. No live
+  agent run. `ledger-unchanged` counts as editing inputs in `checkers.py`.
 - pixi environment `eval` (`inspect_ai`, `inspect_swe`, the generator's numpy stack) and the
   `[seismo]` extra; `inspect_swe` joins `[eval]`.
 - Glossary: holdout construction `seeded_generator`; the two agent-harness conditions.

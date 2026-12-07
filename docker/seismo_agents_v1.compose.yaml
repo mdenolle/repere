@@ -1,0 +1,17 @@
+# Inspect sandbox for the seismo_agents suite under the v1 plugin condition
+# (claude-code+seismo-agents-1.0.0rc1; inspect_tasks.compose_for). Same Dockerfile as v0, with the
+# plugin pinned at the v1 commit. UNTESTED: the image has never been built, and the commit must be
+# fetchable (branch agents/plugin-v1 pushed) before it can be. Build it first:
+#   docker build -f docker/seismo_agents.Dockerfile \
+#     --build-arg PLUGIN_COMMIT=b7f70251bf531aa3af7a78ad37966e28bbdececd \
+#     -t repere/seismo-agents:b7f70251 docker
+services:
+  default:
+    image: repere/seismo-agents:b7f70251
+    x-local: true          # a locally built image: Inspect must not try to pull it
+    network_mode: none     # the plugin's tools run from the prebuilt pixi environment
+    working_dir: /work
+    init: true
+    command: sleep infinity
+    cpus: 2
+    mem_limit: 4g

@@ -462,6 +462,9 @@ NOTHING = Script([], lambda _f, _e: ScriptResult())
 
 
 def script_for(slug: str, which: str) -> Script:
+    from .selftest_v1 import GOOD_V1, script_for_v1
+    if slug in GOOD_V1:  # the v1 cases (selftest_v1.py)
+        return script_for_v1(slug, which)
     if which == "good":
         return GOOD[slug]
     if which == "bad":

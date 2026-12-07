@@ -1,7 +1,7 @@
 """Seeded generator for the seismo_agents suite's fixtures (synthetic data only).
 
 A port of ``evals/fixtures/make_fixtures.py`` from the seismo-agents Claude Code plugin
-(Denolle-Lab/cascadia_obs_ensemble, ``plugins/seismo-agents``, commit e1eabce5). The builders,
+(Denolle-Lab/cascadia_obs_ensemble, ``plugins/seismo-agents``, commit e9f1a536). The builders,
 their numerical recipes and their output formats are unchanged; what changed is:
 
 * the seed is a parameter. ``PUBLIC_SEED`` (20261205, the plugin's seed) reproduces the plugin's

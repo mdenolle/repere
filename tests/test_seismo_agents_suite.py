@@ -28,7 +28,7 @@ from repere_suites.seismo_agents import staging as ST
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads(S.MANIFEST_PATH.read_text())
-ROWS = S.load_cases(S.CASES_PATH)
+ROWS = [r for r in S.load_cases(S.CASES_PATH) if r["inputs"]["generator"] in S.FIXTURES]  # v0 (19)
 SLUGS = [r["slug"] for r in ROWS]
 BY_SLUG = {r["slug"]: r for r in ROWS}
 PLUGIN_DIR = os.environ.get("REPERE_SEISMO_PLUGIN_DIR")
@@ -66,10 +66,12 @@ def test_hidden_path_honours_repere_eval_data_dir(tmp_path):
 
 
 def test_validation_split_loads_19_public_rows():
-    rows = S.load_cases(S.CASES_PATH, split="validation")
+    allrows = S.load_cases(S.CASES_PATH, split="validation")
+    assert len(allrows) == 19 + 12  # the plugin's 19 cases and the 12 v1 cases (cases_v1.yaml)
+    rows = [r for r in allrows if r["inputs"]["generator"] in S.FIXTURES]
     assert len(rows) == 19
-    assert {r["holdout"]["split"] for r in rows} == {"validation"}
-    assert {r["holdout"]["visibility"] for r in rows} == {"public"}
+    assert {r["holdout"]["split"] for r in allrows} == {"validation"}
+    assert {r["holdout"]["visibility"] for r in allrows} == {"public"}
     assert {r["group"] for r in rows} == set(S.GROUPS)
     ids = {r["id"] for r in rows}
     for r in rows:
@@ -132,7 +134,7 @@ def test_split_env_var_and_bad_split(monkeypatch):
     with pytest.raises(ValueError):
         S.load_cases(split="train")
     monkeypatch.setenv("REPERE_SEISMO_SPLIT", "validation")
-    assert len(S.load_cases()) == 19
+    assert len(S.load_cases()) == 19 + 12
 
 
 # ---------------------------------------------------------------------------------------------

@@ -19,13 +19,19 @@
 # Bake a pinned binary here instead if you want the same Claude Code version on every run.
 #
 # Build (from the repository root; needs network at build time only):
-#   docker build -f docker/seismo_agents.Dockerfile -t repere/seismo-agents:e1eabce5 docker
+#   docker build -f docker/seismo_agents.Dockerfile -t repere/seismo-agents:e9f1a536 docker
+# v1 condition (claude-code+seismo-agents-1.0.0rc1; docker/seismo_agents_v1.compose.yaml): the same file
+# with the v1 commit as a build argument (the commit must be fetchable, i.e. agents/plugin-v1 pushed):
+#   docker build -f docker/seismo_agents.Dockerfile \
+#     --build-arg PLUGIN_COMMIT=b7f70251bf531aa3af7a78ad37966e28bbdececd \
+#     -t repere/seismo-agents:b7f70251 docker
+# PLUGIN_COMMIT must be the full 40-character hash: the build checks it against the fetched HEAD.
 # =============================================================================
 
 FROM python:3.12-slim-bookworm
 
 ARG PLUGIN_REPO=https://github.com/Denolle-Lab/cascadia_obs_ensemble.git
-ARG PLUGIN_COMMIT=e1eabce53145036afb823cee1f7831290b3f6c46
+ARG PLUGIN_COMMIT=e9f1a5365cfbb423e37c9744b4b7d463658dfebf
 ARG PIXI_VERSION=v0.76.2
 
 RUN apt-get update \

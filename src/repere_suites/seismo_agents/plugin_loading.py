@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 import shlex
 
-from . import CONDITION_BARE, CONDITION_PLUGIN, PLUGIN_NAME
+from . import CONDITION_BARE, PLUGIN_CONDITIONS, PLUGIN_NAME
 
 MARKETPLACE_NAME = "denolle-lab"  # the name in the plugin repository's marketplace.json
 MARKETPLACE_DIR = "/opt/seismo-agents-marketplace"
@@ -84,9 +84,9 @@ def condition_setup(condition: str, plugin_mode: str = "marketplace") -> str:
     """Bash appended to a sample's staging setup (runs in the sample's working directory)."""
     if condition == CONDITION_BARE:
         return f"rm -rf {MARKETPLACE_DIR}\n"
-    if condition != CONDITION_PLUGIN:
-        raise ValueError(f"unknown condition {condition!r}; use {CONDITION_BARE!r} or "
-                         f"{CONDITION_PLUGIN!r}")
+    if condition not in PLUGIN_CONDITIONS:
+        raise ValueError(f"unknown condition {condition!r}; use {CONDITION_BARE!r} or one of "
+                         f"{sorted(PLUGIN_CONDITIONS)}")
     if plugin_mode not in PLUGIN_MODES:
         raise ValueError(f"plugin_mode must be one of {PLUGIN_MODES}; got {plugin_mode!r}")
     check = (f"test -f {MARKETPLACE_DIR}/.claude-plugin/marketplace.json || "
@@ -101,8 +101,9 @@ def condition_setup(condition: str, plugin_mode: str = "marketplace") -> str:
 
 
 def arm_of(condition: str) -> str:
-    """The plugin's arm name for a condition ('with' / 'without'), used by with-only checkers."""
-    return "with" if condition == CONDITION_PLUGIN else "without"
+    """The plugin's arm name for a condition ('with' / 'without'), used by with-only checkers.
+    Every plugin condition (v0 or v1) is the 'with' arm; the image decides which plugin is loaded."""
+    return "with" if condition in PLUGIN_CONDITIONS else "without"
 
 
 __all__ = ["MARKETPLACE_DIR", "MARKETPLACE_NAME", "PLUGIN_MODES", "PLUGIN_ROOT", "SANDBOX_PATH",

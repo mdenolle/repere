@@ -44,10 +44,13 @@ from inspect_ai.solver import Generate, TaskState, solver
 from repere.agents.metrics import with_tool_metrics
 from repere_suites.seismo_agents import (
     CONDITION_PLUGIN,
+    CONDITION_PLUGIN_V1,
     CONDITIONS,
+    FIXTURES_V1,
     MANIFEST_PATH,
     PUBLIC_SEED,
     TEST_FIXTURES_DIR,
+    cases_for_condition,
     load_cases,
     load_replay,
 )
@@ -63,8 +66,17 @@ from repere_suites.seismo_agents.plugin_loading import arm_of, condition_setup
 from repere_suites.seismo_agents.staging import public_view, staging_plan
 
 _REPO = Path(__file__).resolve().parents[3]
-COMPOSE_PATH = Path(os.environ.get("REPERE_SEISMO_COMPOSE",
-                                   _REPO / "docker" / "seismo_agents.compose.yaml"))
+# One image per plugin condition (each pins its plugin commit); REPERE_SEISMO_COMPOSE overrides both.
+COMPOSE_BY_CONDITION = {CONDITION_PLUGIN_V1: _REPO / "docker" / "seismo_agents_v1.compose.yaml"}
+COMPOSE_DEFAULT = _REPO / "docker" / "seismo_agents.compose.yaml"
+COMPOSE_PATH = Path(os.environ.get("REPERE_SEISMO_COMPOSE", COMPOSE_DEFAULT))
+
+
+def compose_for(condition: str) -> Path:
+    """The compose file of a condition: $REPERE_SEISMO_COMPOSE if set, else the condition's own image."""
+    if os.environ.get("REPERE_SEISMO_COMPOSE"):
+        return Path(os.environ["REPERE_SEISMO_COMPOSE"])
+    return Path(COMPOSE_BY_CONDITION.get(condition, COMPOSE_DEFAULT))
 REPLAY_ENV = "REPERE_SEISMO_REPLAY_DIR"
 FIXTURES_ENV = "REPERE_SEISMO_FIXTURES_DIR"
 BASELINES = ("do_nothing", "good", "bad")
@@ -103,6 +115,17 @@ def validation_fixtures(root: Path | None = None, *, build: bool = True) -> Path
     if bad:
         raise RuntimeError(f"validation fixtures under {root} do not match the manifest "
                            f"({len(bad)} file(s), e.g. {bad[:3]}); rebuild with the [seismo] extra")
+    # the v1 cases (generator_v1, its own public seed and manifest) share the same root
+    from repere_suites.seismo_agents.rows_v1 import _manifest_v1
+    m1 = _manifest_v1()
+    bad = _mismatches(root, m1["sha256"])
+    if bad and build:
+        from repere_suites.seismo_agents import generator_v1
+        generator_v1.build(root, m1["seed"])
+        bad = _mismatches(root, m1["sha256"])
+    if bad:
+        raise RuntimeError(f"v1 validation fixtures under {root} do not match the v1 manifest "
+                           f"({len(bad)} file(s), e.g. {bad[:3]}); rebuild with the [seismo] extra")
     return root
 
 
@@ -116,6 +139,9 @@ def _fixture_dir(row: dict, split: str, root: Path) -> Path:
             raise RuntimeError(f"replay inputs for {row['id']} differ from the staged MD5s: {bad[:3]}")
         return d
     d = root / row["inputs"]["generator"]
+    if split == "test" and row["inputs"]["generator"] in FIXTURES_V1:
+        from repere_suites.seismo_agents.rows_v1 import TEST_V1_FIXTURES_DIR
+        d = TEST_V1_FIXTURES_DIR / row["inputs"]["generator"]
     if split == "test":
         bad = _mismatches(d, row["inputs"].get("sha256") or {})
         if bad:
@@ -196,7 +222,12 @@ def scripted(rows_by_id: dict[str, dict], which: str):
         row = rows_by_id[str(state.sample_id)]
         if row["holdout"]["split"] != "validation":
             raise ValueError("scripted baselines exist for the validation split only")
-        expected = _manifest()["expected"][row["inputs"]["generator"]]
+        fixture = row["inputs"]["generator"]
+        if fixture in FIXTURES_V1:
+            from repere_suites.seismo_agents.rows_v1 import _manifest_v1
+            expected = _manifest_v1()["expected"][fixture]
+        else:
+            expected = _manifest()["expected"][fixture]
         script = script_for(row["slug"], which)
         sb = sandbox()
         files: dict[str, str | None] = {}
@@ -363,7 +394,8 @@ def seismo_agents(
 
     split: ``validation`` (public), ``test`` (held out; needs $REPERE_EVAL_DATA_DIR) or
       ``replay`` (lab-private inputs under $REPERE_SEISMO_REPLAY_DIR; reported, never ranked).
-    condition: ``claude-code`` or ``claude-code+seismo-agents-0.1.0``.
+    condition: ``claude-code``, ``claude-code+seismo-agents-0.1.0`` or ``claude-code+seismo-agents-1.0.0rc1``.
+      The v1 cases (generator_v1) need the v1 tools: they are dropped under the 0.1.0 condition.
     agent_model: passed to ``claude_code(model=...)``; default: the task's ``--model``.
     plugin_mode: ``marketplace`` (default) or ``unpack`` (fallback); see plugin_loading.py.
     baseline: ``do_nothing``, ``good`` or ``bad`` replaces the agent (offline self-tests).
@@ -384,7 +416,7 @@ def seismo_agents(
         if wanted:
             rows = [r for r in rows if r["id"] in wanted or r["slug"] in wanted]
     else:
-        rows = load_cases(split=split, group=group, ids=_split_ids(ids))
+        rows = cases_for_condition(load_cases(split=split, group=group, ids=_split_ids(ids)), condition)
         root = (TEST_FIXTURES_DIR if split == "test"
                 else validation_fixtures(Path(fixtures_dir) if fixtures_dir else None))
     if not rows:
@@ -401,7 +433,7 @@ def seismo_agents(
     scorers = [with_tool_metrics(seismo_scorer(by_id, condition))]
     if judge_model:
         scorers.append(seismo_judge(by_id, judge_model))
-    sandbox: Any = ("docker", str(COMPOSE_PATH)) if sandbox_kind == "docker" else sandbox_kind
+    sandbox: Any = ("docker", str(compose_for(condition))) if sandbox_kind == "docker" else sandbox_kind
     return Task(
         dataset=samples_for(rows, split, root, condition, plugin_mode),
         solver=agent,
