@@ -87,7 +87,7 @@ def _explode_skill_lift_rows(
             "cost_usd": row["cost_none_usd"],
             "toolset": _toolset_for_condition(none_condition),
         })
-        full_condition = f"{row['skill_name']}+skill-{row['skill_version']}"
+        full_condition = "drafted"  # see docs/leaderboard_conditions.md
         out.append({
             **base,
             "agent_condition": full_condition,

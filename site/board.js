@@ -17,6 +17,14 @@
  * dependency-free.
  */
 
+// The skill a row ran with: name and version, or "none" for the no-skill arm.
+// agent_condition only says how far the skill has got (drafted or evaluated).
+function skillLabel(r) {
+  if (!r.skill_name || r.agent_condition === "generic-coding-agent") return "none";
+  return r.skill_version ? `${r.skill_name} ${r.skill_version}` : r.skill_name;
+}
+
+
 const B_NS = "http://www.w3.org/2000/svg";
 
 const B_MODEL_HEX = {
@@ -198,7 +206,7 @@ function bDraw() {
     });
     marker.append(
       bEl("title", {}, [
-        `${r.model_id} — ${r.agent_condition}`,
+        `${r.model_id} — ${skillLabel(r)} (${r.agent_condition})`,
         `score ${(r.score_mean * 100).toFixed(2)}%${r.score_ci95 ? ` ± ${(r.score_ci95 * 100).toFixed(2)}pp` : ""}`,
         `${ax.label}: ${ax.fmt(ax.get(r))}`,
         repeated ? `${r.n_epochs} runs` : "1 run — no interval",
@@ -256,6 +264,7 @@ function bTable(rows) {
       : "—";
     const cells = [
       r.model_id,
+      skillLabel(r),
       r.agent_condition,
       `${(r.score_mean * 100).toFixed(2)}${ci}`,
       String(r.n_epochs || 1),

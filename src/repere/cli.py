@@ -142,13 +142,14 @@ def _resolve_skill_for_intent(
 ) -> tuple[str | None, str]:
     """Return (skill_name, agent_condition) following both new and legacy flags."""
     # Back-compat: --condition seismo-skill maps to legacy seismo-data-agent.
+    # Every with-skill run is "drafted"; the skill is named by skill_name.
+    from repere.leaderboard import NO_SKILL_CONDITION, SKILL_DRAFTED
+
     if skill_name is None:
         if condition == "seismo-skill":
-            return "seismo-data-agent", "SeismoDataAgent+skill-v0.1-draft"
-        return None, "generic-coding-agent"
-    if skill_name == "seismo-data-agent":
-        return skill_name, "SeismoDataAgent+skill-v0.1-draft"
-    return skill_name, f"{skill_name}+skill"
+            return "seismo-data-agent", SKILL_DRAFTED
+        return None, NO_SKILL_CONDITION
+    return skill_name, SKILL_DRAFTED
 
 
 def _run_ollama_intent_eval(

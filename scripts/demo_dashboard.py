@@ -353,7 +353,7 @@ def main() -> int:
             ))
             for mode, arm in (("none", none), ("full", full)):
                 cond = ("generic-coding-agent" if mode == "none"
-                        else f"{skill_name}+skill-{skill_version}")
+                        else "drafted")
                 flat.append({
                     "model_id": m["id"], "suite": suite_name,
                     "agent_condition": cond, "score": arm["score"],
@@ -552,7 +552,7 @@ def _main_live(args) -> int:
             }
             for mode, arm in (("none", none), ("full", full)):
                 cond = ("generic-coding-agent" if mode == "none"
-                        else f"{skill_name}+skill-{skill_version}")
+                        else "drafted")
                 # Pass the whole repeat series, not just its mean. Until this
                 # was fixed, a 5-repeat sweep produced leaderboard rows reading
                 # `n_epochs: 1` with a null interval, because the per-repeat

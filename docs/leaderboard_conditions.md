@@ -8,11 +8,14 @@ Each result JSON may include these optional fields:
 
 | Field | Meaning | Example |
 |---|---|---|
-| `agent_condition` | Human-readable condition shown on the leaderboard. | `generic-coding-agent` or `SeismoDataAgent+skill-v0.1-draft` |
+| `agent_condition` | How far the skill has got: `drafted` for every with-skill run, `evaluated` only for a row that clears its task's quality floor with no cheating run (set by a maintainer). `generic-coding-agent` for the no-skill arm. | `drafted` |
 | `skill_name` | Skill identifier if a skill was active. | `seismo-data-agent` |
 | `skill_version` | Version string for the skill instructions. | `v0.1-draft` |
 
-If the fields are missing, the exporter treats the row as `generic-coding-agent`.
+If the fields are missing, the exporter treats the row as `generic-coding-agent`. The board shows
+`skill_name` and `skill_version` in a Skill column beside the condition, so rows marked `drafted`
+stay distinguishable. Rows written before this rule used labels such as
+`dvv-processing+skill-v0.1`; the published board data now reads `drafted` for them.
 
 ## Why this matters
 
@@ -31,7 +34,7 @@ Those improvements are the point of the skill, but they should not be hidden ins
 ```json
 {
   "model_id": "example-model",
-  "agent_condition": "SeismoDataAgent+skill-v0.1-draft",
+  "agent_condition": "drafted",
   "skill_name": "seismo-data-agent",
   "skill_version": "v0.1-draft",
   "suite": "sta_lta.full_private_v0",
