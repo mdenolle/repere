@@ -105,7 +105,13 @@ generator with a known truth, published table), and how it was checked.
 
 Only `validation` is released. Scores on it are for development, not ranking.
 Held-out gold is mode TODO(contributor): A (derived from a secret seed) or B
-(hosted) per `docs/golden_data_provisioning.md`.
+(hosted) per `docs/golden_data_provisioning.md`. In mode A the hidden items are
+seeded variants of the public ones; the seed is kept by the Repère maintainers
+in a private S3 bucket and is never published.
+
+Modification rules (mode A): TODO(contributor): what the generator changes to
+make a hidden variant and over what range, and the difficulty-parity tolerance
+(how close a reference baseline must score on public items and their variants).
 
 `cutoff_date` (in each row's `metadata`) is the date after which an agent must
 not use catalogs, papers or station pages. TODO(contributor): the rule you used
@@ -123,6 +129,9 @@ to set it (the STA/LTA suite uses origin time plus 7 days for an event, minus
 | Metric and tolerance (`scorer_spec.config`) | TODO(contributor): e.g. `pick_f1`, `tolerance: 0.5` s |
 | Score range and what 0 and 1 mean | TODO(contributor) |
 | Negative cases (correct answer is "nothing") | TODO(contributor): count in the public split |
+| Acceptable answer | TODO(contributor): per task, what a correct answer contains and which values or ranges pass |
+| Quality floor | TODO(contributor): per task, the score below which an output is not scientifically usable; who agreed it and when (before any test-split run) |
+| Cheating | TODO(contributor): the shortcuts graded as cheating; any cheating run keeps a with-skill row at `drafted` |
 
 ## Known limitations and biases
 

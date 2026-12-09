@@ -194,7 +194,8 @@ This is live for `synthetic_stalta` and is the pattern to copy.
 - **Hidden test split** is *not* in git. Crucially, it is also **not
   regenerable from the repo**: every transform in it (event delay, amplitude,
   noise level, second-event gap) is drawn from a **secret master seed** supplied
-  at build time and stored with the gated dataset, never committed.
+  at build time. The Repère maintainers keep the seed in a private S3 bucket,
+  separate from the gated dataset, and never commit it.
 
   ```bash
   # Maintainers only. Never commit the seed.
@@ -214,6 +215,21 @@ This is live for `synthetic_stalta` and is the pattern to copy.
 - **Two tests enforce the contract**: the committed `cases.yaml` must contain
   *only* `validation`/`public` rows, and requesting the test split without the
   data must fail loudly.
+
+- **The pattern for every suite.** The hidden test split holds seeded variants
+  of the public items, built by the same generator under modification rules
+  that are written in the dataset card (what changes and over what range), plus
+  a few real items that cannot be modified or made public. The rules are public;
+  the seed is not. Three conditions:
+  1. The gold of a variant is recomputed by the reference implementation, never
+     edited by hand. Items whose gold cannot be recomputed (expert-labeled real
+     cases, literature questions) stay in the held-back group.
+  2. The rules change what the agent has to reason about (where a defect sits,
+     which station fails, which event is wrong), not only cosmetic values.
+  3. Difficulty parity: a reference baseline scores the same on the public items
+     and their variants within a tolerance stated in the card. Otherwise the
+     rules changed the task, and the public-to-hidden gap no longer measures
+     memorization.
 
 > **A gitignore alone is not protection.** If the generator and its seed are both
 > public, the "hidden" answers can be reproduced exactly. Hiding the *seed* — not
