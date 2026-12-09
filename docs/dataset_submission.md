@@ -9,6 +9,13 @@ The governing principle: **a benchmark is only worth its leakage discipline.**
 If gold answers leak into training data, the score measures memorization, not
 capability. Everything below is in service of that.
 
+**Starting a new golden set?** Copy
+[`golden_packaging/template/`](golden_packaging/template/): a Hugging Face
+dataset card with Repère's YAML header, one public `validation` row and the
+shape of a held-out `test` row (both checked against the row schema by
+`tests/test_golden_dataset_template.py`), and an entry for the release list.
+The template points back here for the rules.
+
 ---
 
 ## 1. The two-split model
