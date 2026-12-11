@@ -206,16 +206,27 @@ def _norm_id(s: str) -> str:
     return str(s).strip().rstrip(".").lower()
 
 
+# A range wider than this is not a citation range a source list could hold;
+# its numbers count as written, like a reversed range.
+_MAX_RANGE = 100
+
+
 def _numbered_refs(text: str) -> list[int]:
-    """``[3]``, ``[2-4]``, ``[1, 5]`` -> [3, 2, 3, 4, 1, 5]: the RCA Atlas convention."""
+    """``[3]``, ``[2-4]``, ``[1, 5]`` -> [3, 2, 3, 4, 1, 5]: the RCA Atlas convention.
+
+    Runs on arbitrary model output, so it never raises: a malformed range such
+    as ``[1-2-3]``, a reversed one (``[4-2]``) or one wider than ``_MAX_RANGE``
+    counts each number written, and the out-of-range ones are then scored as
+    fabricated by ``extract_citations``.
+    """
     out: list[int] = []
     for m in _NUM_RE.finditer(text):
         for part in re.split(r"\s*,\s*", m[1]):
-            if re.search(r"[-–]", part):
-                a, b = (int(x) for x in re.split(r"\s*[-–]\s*", part))
-                out.extend(range(a, b + 1) if a <= b else [a, b])
+            nums = [int(x) for x in re.split(r"\s*[-–]\s*", part)]
+            if len(nums) == 2 and 0 <= nums[1] - nums[0] <= _MAX_RANGE:
+                out.extend(range(nums[0], nums[1] + 1))
             else:
-                out.append(int(part))
+                out.extend(nums)
     return out
 
 

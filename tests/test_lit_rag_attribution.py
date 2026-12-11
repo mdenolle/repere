@@ -50,6 +50,27 @@ def test_numbered_citations_resolve_ranges_lists_and_out_of_range():
     assert extract_citations(text, numbered_sources=listed) == ["src-a", "src-b", "src-c", "#7"]
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Seen in [1-2-3].", ["src-a", "src-b", "src-c"]),
+        ("Seen in [1-2-3-9].", ["src-a", "src-b", "src-c", "#9"]),
+        ("Seen in [3-1].", ["src-c", "src-a"]),
+        ("Seen in [1-999999999].", ["src-a", "#999999999"]),
+    ],
+)
+def test_malformed_numbered_ranges_never_raise(text, expected):
+    listed = ["src-a", "src-b", "src-c"]
+    assert extract_citations(text, numbered_sources=listed) == expected
+
+
+def test_attribution_scores_an_answer_with_a_malformed_range():
+    scorer = make_scorer_from_spec(
+        {"name": "attribution", "config": {"valid_sources": ["A", "B"], "relevant_sources": ["B"], "numbered": True}}
+    )
+    assert 0.0 <= scorer("The fault is creeping [1-2-3].", None) <= 1.0
+
+
 def test_abstention_requires_sentinel_and_no_citation():
     assert is_abstention(ABSTAIN_SENTINEL)
     assert is_abstention(f"  {ABSTAIN_SENTINEL}\n")
