@@ -216,7 +216,7 @@ The truth set has six events across regional earthquakes, teleseisms, noise days
 
 The rationale for starting with STA/LTA is documented in `docs/stalta_benchmark_rationale.md`. In short, this is the smallest complete earthquake-seismology coding pipeline: fetch waveform data, detect a possible event, plot the result, and explain whether the source is plausibly local/regional, teleseismic, anthropogenic, or noise.
 
-A draft seismology domain skill is available at `.github/skills/seismo-data-agent/SKILL.md`. Runs that use it should be labeled separately from raw coding-agent runs, for example with `agent_condition = "SeismoDataAgent+skill-v0.1-draft"`. Leaderboard condition metadata are described in `docs/leaderboard_conditions.md`.
+A draft seismology domain skill is available at `.github/skills/seismo-data-agent/SKILL.md`. Runs that use it are labeled separately from raw coding-agent runs: `agent_condition = "drafted"`, with `skill_name = "seismo-data-agent"` and `skill_version = "v0.1-draft"`. Leaderboard condition metadata are described in `docs/leaderboard_conditions.md`.
 
 ## Golden datasets
 
@@ -402,7 +402,7 @@ pixi run export-leaderboard
 
 For GitHub, set Pages to deploy from GitHub Actions if it is not already enabled in repository settings. Private golden-set results should only be exported into the public site after human approval.
 
-Leaderboard rows include an `agent_condition` field so a raw `generic-coding-agent` run is not mixed with a `SeismoDataAgent+skill-v0.1-draft` run. Skill-assisted runs may also include `skill_name` and `skill_version`.
+Leaderboard rows include an `agent_condition` field so a raw `generic-coding-agent` run is not mixed with a run that loads a skill (`drafted`, or `evaluated` once the skill clears its floors). Skill-assisted runs also carry `skill_name` and `skill_version`, which the board shows in its Skill column.
 
 ## Roadmap
 

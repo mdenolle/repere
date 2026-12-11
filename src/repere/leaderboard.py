@@ -50,6 +50,14 @@ VALID_TOOLSET = (
 )
 
 DEFAULT_OPENNESS = "unknown"
+
+# Condition of a run with a skill loaded (docs/leaderboard_conditions.md). Every
+# with-skill run is "drafted". "evaluated" is set by a maintainer, only on a row
+# that clears its task's quality floor with no cheating run. The skill itself is
+# named by `skill_name` and `skill_version`, which the board shows beside it.
+SKILL_DRAFTED = "drafted"
+SKILL_EVALUATED = "evaluated"
+NO_SKILL_CONDITION = "generic-coding-agent"
 DEFAULT_TOOLSET = "standard"
 
 

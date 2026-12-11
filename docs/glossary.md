@@ -273,7 +273,7 @@ Row schema in [`leaderboard.py`](../src/repere/leaderboard.py).
 
 | Field | Meaning |
 |---|---|
-| `agent_condition` | which scaffolding produced the row, e.g. `generic-coding-agent` or `stalta-detection+skill-v0.3`. See [`leaderboard_conditions.md`](leaderboard_conditions.md) |
+| `agent_condition` | which scaffolding produced the row, `generic-coding-agent` (no skill), `drafted` (a skill is loaded) or `evaluated` (the skill cleared its floors); the skill is named by `skill_name` and `skill_version`. See [`leaderboard_conditions.md`](leaderboard_conditions.md) |
 | `openness` | `open-source-open-weight`, `open-source-closed-weight`, `closed-source-api`, `closed-source-ui`, `unknown` |
 | `toolset` | `standard`, `custom-interface`, `custom`, `unknown` |
 | `cost_usd` | realised dollar cost of the agent run, from token usage. Local models are 0 marginal dollars, which is true of dollars and false of cost |

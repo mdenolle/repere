@@ -19,7 +19,7 @@ def test_build_leaderboard_ranks_by_score_then_cost():
             },
             {
                 "model_id": "cheap-good",
-                "agent_condition": "SeismoDataAgent+skill-v0.1-draft",
+                "agent_condition": "drafted",
                 "skill_name": "seismo-data-agent",
                 "skill_version": "v0.1-draft",
                 "score": 0.8,
@@ -46,7 +46,7 @@ def test_build_leaderboard_ranks_by_score_then_cost():
     ]
     assert [row["rank"] for row in rows] == [1, 2, 3]
     assert payload["schema_version"] == "0.2"
-    assert rows[0]["agent_condition"] == "SeismoDataAgent+skill-v0.1-draft"
+    assert rows[0]["agent_condition"] == "drafted"
     assert rows[0]["skill_name"] == "seismo-data-agent"
     assert rows[0]["skill_version"] == "v0.1-draft"
     assert rows[1]["agent_condition"] == "generic-coding-agent"
