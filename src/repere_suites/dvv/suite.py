@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterable
+from pathlib import Path
 from typing import Any
 
 from repere import DenolleGroupSuite, TaskKind
@@ -31,6 +32,24 @@ DATASET_ID = "codameter"  # was "dvv_processing" before codameter v0.3.0
 VERSION = "v0.1"
 _VALID_SPLITS = ("validation", "test")
 
+# Hidden split written by `pixi run build-hidden codameter` (repere_suites.dvv.hidden):
+# a codameter golden directory (cases.json + manifest.json) under
+# $REPERE_EVAL_DATA_DIR. codameter reads CODAMETER_GOLDEN_DIR once, at import.
+_REPO = Path(__file__).resolve().parents[3]
+PRIVATE_DIR = Path(os.environ.get("REPERE_EVAL_DATA_DIR", _REPO / "data" / "private"))
+HIDDEN_GOLDEN_DIR = PRIVATE_DIR / "codameter_golden"
+
+
+def use_hidden_golden_if_present() -> bool:
+    """Point codameter at the pulled hidden split, unless the caller already chose.
+
+    An explicit CODAMETER_GOLDEN_DIR wins. Must run before codameter.golden is
+    first imported; returns whether the hidden directory is in use.
+    """
+    if "CODAMETER_GOLDEN_DIR" not in os.environ and (HIDDEN_GOLDEN_DIR / "cases.json").exists():
+        os.environ["CODAMETER_GOLDEN_DIR"] = str(HIDDEN_GOLDEN_DIR)
+    return os.environ.get("CODAMETER_GOLDEN_DIR") == str(HIDDEN_GOLDEN_DIR)
+
 
 def _cfm():
     """Import codameter's Repère adapter lazily, with an actionable error.
@@ -39,6 +58,7 @@ def _cfm():
     separate codameter repo, pinned by commit SHA in pyproject.toml) — that
     module path is codameter's to rename, not ours, so it stays as-is here.
     """
+    use_hidden_golden_if_present()
     try:
         from codameter import frugalmind as cfm
     except ImportError as exc:  # pragma: no cover - exercised only without codameter

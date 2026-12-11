@@ -6,13 +6,17 @@ and ``dvv_series_regression``. Requires ``codameter`` at scoring time.
 """
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 
 def make_scorer_from_spec(spec: dict) -> Callable[[str, Any], float]:
     # ``codameter.frugalmind`` is codameter's own module name upstream, not a
     # leftover of the Repère rename -- it is codameter's to rename, not ours.
     # Do not let a blanket frugalmind -> repere substitution touch this line.
+    from .suite import use_hidden_golden_if_present
+
+    use_hidden_golden_if_present()
     from codameter.frugalmind import make_scorer_from_spec as _impl
     return _impl(spec)
 

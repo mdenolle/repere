@@ -223,52 +223,17 @@ def _build_cases(seed: np.ndarray, t0: float) -> list[dict]:
 # this script and the public waveform.
 # ---------------------------------------------------------------------------
 def _build_test_cases(seed: np.ndarray, t0: float, master: int) -> list[dict]:
-    n = len(seed)
-    amp = float(np.max(np.abs(seed)))
-    rng = np.random.default_rng(master)
+    """The ten hidden cases, from repere_suites.synthetic_stalta.hidden.
 
-    def noise(scale: float) -> np.ndarray:
-        return scale * amp * np.random.default_rng(int(rng.integers(1 << 30))).standard_normal(n)
+    The plan (rules version 1) lives next to the suite so the generic
+    `pixi run build-hidden` driver and this script share one implementation.
+    Output is byte-identical to the pre-refactor version of this function for a
+    given seed (tests/test_hidden_split.py).
+    """
+    from repere_suites.synthetic_stalta.hidden import legacy_v02_variants
 
-    cases: list[dict] = []
-    # positives: randomised delay, amplitude and noise level
-    for i in range(6):
-        shift = float(rng.uniform(5.0, 55.0))
-        scale = float(rng.uniform(0.2, 1.0))
-        nz = float(rng.uniform(0.05, 0.30))
-        pad = int(shift * SR)
-        data = np.concatenate([noise(nz)[:pad], scale * seed])[:n] + noise(nz)
-        cases.append({
-            "id": f"t-pos-{i + 1}", "transform": "hidden",
-            "data": data, "onsets_s": [round(t0 + shift, 2)],
-        })
-    # a hidden two-event case
-    gap = float(rng.uniform(35.0, 70.0))
-    second = np.concatenate([np.zeros(int(gap * SR)), 0.7 * seed])[:n]
-    two = seed.copy()
-    two[: len(second)] += second[: len(two)]
-    cases.append({"id": "t-pos-two", "transform": "hidden",
-                  "data": two, "onsets_s": [round(t0, 2), round(t0 + gap, 2)]})
-    # negatives: noise only, at randomised levels
-    for i in range(3):
-        cases.append({"id": f"t-neg-{i + 1}", "transform": "hidden",
-                      "data": noise(float(rng.uniform(0.05, 0.35))), "onsets_s": []})
-
-    out = []
-    for c in cases:
-        d = c["data"]
-        out.append({
-            "id": c["id"], "transform": c["transform"],
-            "expected_detection": len(c["onsets_s"]) > 0,
-            "onsets_s": c["onsets_s"],
-            "sampling_rate": SR, "npts": int(len(d)),
-            "sta_s": STA_S, "lta_s": LTA_S, "thr_on": THR_ON, "thr_off": THR_OFF,
-            "onset_tolerance_s": 1.5,
-            "split": "test",
-            "visibility": "private",
-            "waveform": _round(d),
-        })
-    return out
+    detector = {"sta_s": STA_S, "lta_s": LTA_S, "thr_on": THR_ON, "thr_off": THR_OFF}
+    return [v.record for v in legacy_v02_variants(seed, t0, master, detector, SR)]
 
 
 def main() -> int:
@@ -279,8 +244,10 @@ def main() -> int:
                     help="validation = public, committed. test = hidden, gitignored.")
     ap.add_argument("--secret-seed", type=int, default=None,
                     help="master seed for the hidden test split. Required with "
-                         "--split test. NEVER commit this value; store it with the "
-                         "gated dataset. Falls back to $REPERE_STALTA_TEST_SEED.")
+                         "--split test. NEVER commit this value; it lives in the "
+                         "maintainers' private S3 bucket. Falls back to "
+                         "$REPERE_STALTA_TEST_SEED. For K variants per public case "
+                         "use `pixi run build-hidden synthetic_stalta` instead.")
     args = ap.parse_args()
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -314,8 +281,8 @@ def main() -> int:
     print(f"wrote {out_path} : {len(cases)} cases ({n_pos} positive, "
           f"{len(cases) - n_pos} negative) [split={args.split}]")
     if args.split == "test":
-        print("This file is gitignored. Upload it to the gated HF dataset; keep the "
-              "secret seed with it, not in git.")
+        print("This file is gitignored. Upload it to the gated HF dataset. The seed "
+              "stays in the maintainers' private S3 bucket, never in git or HF.")
     else:
         print(json.dumps({c["id"]: c["onsets_s"] for c in cases}, indent=2))
     return 0
