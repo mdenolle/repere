@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -132,6 +133,14 @@ def test_build_refuses_a_suite_that_sees_a_hidden_split(tmp_path, monkeypatch):
 
     with pytest.raises(build_mod.ReleaseError, match="not marked public"):
         build_mod.public_rows(Suite())
+
+
+def test_build_restores_the_callers_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("REPERE_EVAL_DATA_DIR", "/caller/eval")
+    monkeypatch.setenv("CODAMETER_GOLDEN_DIR", "/caller/golden")
+    build_mod.build("synthetic_stalta", tmp_path / "out", base_url="")
+    assert os.environ["REPERE_EVAL_DATA_DIR"] == "/caller/eval"
+    assert os.environ["CODAMETER_GOLDEN_DIR"] == "/caller/golden"
 
 
 def test_build_refuses_when_private_dir_is_not_the_empty_one(tmp_path):

@@ -297,7 +297,7 @@ def build(name: str, out: Path, *, base_url: str | None = None) -> dict:
     files: list[dict] = []
     suites: list[dict] = []
     with tempfile.TemporaryDirectory() as empty:
-        old = os.environ.get("REPERE_EVAL_DATA_DIR")
+        saved = {k: os.environ.get(k) for k in ("REPERE_EVAL_DATA_DIR", "CODAMETER_GOLDEN_DIR")}
         os.environ["REPERE_EVAL_DATA_DIR"] = empty
         os.environ.pop("CODAMETER_GOLDEN_DIR", None)
         try:
@@ -330,10 +330,11 @@ def build(name: str, out: Path, *, base_url: str | None = None) -> dict:
                     }
                 )
         finally:
-            if old is None:
-                os.environ.pop("REPERE_EVAL_DATA_DIR", None)
-            else:
-                os.environ["REPERE_EVAL_DATA_DIR"] = old
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
     for extra in release.get("extra_files", []):
         dest = out / extra["to"]
