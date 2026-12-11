@@ -36,7 +36,7 @@ Geoscience work is diverse, so the suite spans three families, each scored by th
 | **2 · Coding agents** | prompt→code (run + check artifact) and prompt→data (drive a real pipeline — seisbench, noisepy, codameter — and check the numbers) | sandboxed execution + numerical regression within tolerance | `sta_lta`, `pipeline_regression`, `dvv`, `gaia_data_downloader` | [`docs/numerical_regression_scorer.md`](docs/numerical_regression_scorer.md) |
 | **3 · Orchestration** | non-linear workflows: which sub-agents to call, in what order, with what dependencies | sub-agent call-DAG vs a reference (right steps, right deps, frugal fan-out) | `orchestration` | [`docs/orchestration_scorer.md`](docs/orchestration_scorer.md) |
 
-Grading runs on a **scorability spectrum** — every task is pushed as far toward a deterministic reference (T0) as it will go, falling back to an LLM-judge rubric (T4) only when nothing else fits. To contribute a dataset, see [`docs/dataset_submission.md`](docs/dataset_submission.md).
+Grading runs on a **scorability spectrum** — every task is pushed as far toward a deterministic reference (T0) as it will go, falling back to an LLM-judge rubric (T4) only when nothing else fits. To contribute a dataset, see [`docs/dataset_submission.md`](docs/dataset_submission.md) and copy the template in [`docs/golden_packaging/template/`](docs/golden_packaging/template/).
 
 The demo leaderboard is deliberately populated with **laptop-scale open models** (7–8B via Ollama: `qwen2.5`, `llama3.1`, `deepseek-r1`, `olmo2`) plus one cloud model as a reference ceiling. Small models make the frugality claim falsifiable (they *don't* automatically clear the quality floor), keep the board reproducible without a credit card, and are the models allowed to touch embargoed data. See [`docs/laptop_scale_mvp.md`](docs/laptop_scale_mvp.md) — which also states plainly what the demo board is and is not.
 
@@ -289,7 +289,8 @@ properties a suite loader must implement, and the four guards that keep a
 held-out row out of the repository and out of the published wheel.
 For the whole path from authored cases to a pinned, versioned release
 (row format, manifest, export, pinning, pre-merge checklist), start at
-[`docs/golden_packaging/README.md`](docs/golden_packaging/README.md).
+[`docs/golden_packaging/README.md`](docs/golden_packaging/README.md); the files to copy are in
+[`docs/golden_packaging/template/`](docs/golden_packaging/template/).
 
 ### 2. Build the plot PNG goldens
 

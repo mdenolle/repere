@@ -18,6 +18,11 @@ ruff = ">=0.4"
 [feature.geo.dependencies]
 obspy = ">=1.4"
 
+[feature.geo.tasks]
+# Hidden test split from public items + a secret seed (docs/dataset_submission.md 5e).
+# Lives in the geo feature, so it runs in the `full` env (numpy + obspy).
+build-hidden = "python -m repere.hidden"
+
 [feature.plot.dependencies]
 matplotlib = ">=3.8"
 numpy = ">=1.26"

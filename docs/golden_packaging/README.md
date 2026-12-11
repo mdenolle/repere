@@ -38,7 +38,8 @@ the right authoring surface in front of it.
 One JSON object per line, one `(prompt, gold)` pair per object. Machine-readable
 schemas: [`schema/benchmark_row.schema.json`](schema/benchmark_row.schema.json),
 [`schema/manifest.schema.json`](schema/manifest.schema.json). The source of truth is the
-`BenchmarkRow` dataclass in `src/repere/export.py`.
+`BenchmarkRow` dataclass in `src/repere/export.py`. Files to copy for a new
+set, with rows checked against both: [`template/`](template/).
 
 | Field | Type | Rule |
 |---|---|---|

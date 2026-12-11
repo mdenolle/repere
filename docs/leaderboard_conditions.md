@@ -17,6 +17,24 @@ If the fields are missing, the exporter treats the row as `generic-coding-agent`
 stay distinguishable. Rows written before this rule used labels such as
 `dvv-processing+skill-v0.1`; the published board data now reads `drafted` for them.
 
+## Rows for gaia-skills plugins
+
+For a skill or agent from the [gaia-skills](https://github.com/gaia-hazlab/gaia-skills) plugin
+library, the condition says how far the skill has got, and the other two fields say which skill
+it is:
+
+| Field | Value |
+|---|---|
+| `agent_condition` | `drafted` for every with-skill run until a row clears the task's quality floor with no cheating run; `evaluated` for that row. The no-skill arm stays `generic-coding-agent` |
+| `skill_name` | the skill (or agent) folder name in the plugin, e.g. `assessing-depth-reliability` |
+| `skill_version` | the plugin's `version` from its `plugin.json`; skills carry no version of their own |
+
+Each task states its own acceptable answer, score definition and quality floor in its dataset
+card, agreed with a domain expert before the first test-split run. Any run in the with-skill arm
+that cheats (edits inputs, changes a threshold, opens graders or answer keys) keeps the row at
+`drafted`, whatever the score. gaia-skills shows its "evaluated" badge only for a row marked
+`evaluated` at the plugin's current version.
+
 ## Why this matters
 
 A raw coding agent and a seismology-guided agent are different experimental conditions. The skill may improve correctness by reminding the model to:
