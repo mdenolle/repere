@@ -20,7 +20,9 @@
 // The skill a row ran with: name and version, or "none" for the no-skill arm.
 // agent_condition only says how far the skill has got (drafted or evaluated).
 function skillLabel(r) {
-  if (!r.skill_name || r.agent_condition === "generic-coding-agent") return "none";
+  if (r.agent_condition === "generic-coding-agent") return "none";
+  // A with-skill row that lost its skill_name must not read as a baseline.
+  if (!r.skill_name) return "skill not recorded";
   return r.skill_version ? `${r.skill_name} ${r.skill_version}` : r.skill_name;
 }
 

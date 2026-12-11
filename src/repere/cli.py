@@ -228,7 +228,12 @@ def _run_ollama_intent_eval(
     }
 
     results_dir.mkdir(parents=True, exist_ok=True)
-    path = results_dir / f"ollama_{_slugify(model)}_{_slugify(agent_condition)}.json"
+    # Every with-skill run is "drafted", so the skill name keeps two skills on
+    # the same model from writing to one file.
+    stem = f"ollama_{_slugify(model)}_{_slugify(agent_condition)}"
+    if resolved_skill_name:
+        stem += f"_{_slugify(resolved_skill_name)}"
+    path = results_dir / f"{stem}.json"
     path.write_text(json.dumps(result, indent=2) + "\n")
     return path
 

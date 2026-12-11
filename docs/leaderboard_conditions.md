@@ -53,12 +53,12 @@ The leaderboard exporter will rank by score, then lower cost, while preserving t
    - No seismology skill loaded.
    - Measures baseline agent capability.
 
-2. `SeismoDataAgent+skill-v0.1-draft`
+2. `drafted`, with `skill_name = "seismo-data-agent"` and `skill_version = "v0.1-draft"`
    - Uses `.github/skills/seismo-data-agent/SKILL.md`.
    - Measures the effect of domain workflow guidance.
 
-3. Future versions such as `SeismoDataAgent+skill-v0.2`
-   - Use only when the skill content changes materially.
+3. Future skill versions: still `drafted` (or `evaluated`), with a new `skill_version`
+   - Bump the version only when the skill content changes materially.
    - Keep older skill versions available or archived so historical results remain interpretable.
 
 Do not include private golden labels or event answers in the skill file or public condition metadata.

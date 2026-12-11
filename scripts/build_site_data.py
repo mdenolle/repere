@@ -31,6 +31,8 @@ sys.path.insert(0, str(REPO / "src"))
 from repere.leaderboard import (  # noqa: E402
     DEFAULT_OPENNESS,
     DEFAULT_TOOLSET,
+    NO_SKILL_CONDITION,
+    SKILL_DRAFTED,
     build_leaderboard,
     build_skill_lift_leaderboard,
     load_eval_results,
@@ -79,7 +81,7 @@ def _explode_skill_lift_rows(
             "run_file": source_file,
             "openness": openness,
         }
-        none_condition = "generic-coding-agent"
+        none_condition = NO_SKILL_CONDITION
         out.append({
             **base,
             "agent_condition": none_condition,
@@ -87,7 +89,7 @@ def _explode_skill_lift_rows(
             "cost_usd": row["cost_none_usd"],
             "toolset": _toolset_for_condition(none_condition),
         })
-        full_condition = "drafted"  # see docs/leaderboard_conditions.md
+        full_condition = SKILL_DRAFTED  # see docs/leaderboard_conditions.md
         out.append({
             **base,
             "agent_condition": full_condition,
