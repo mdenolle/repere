@@ -65,3 +65,33 @@ console.log(JSON.stringify(rows.map(skillLabel)));
 """
     out = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == ["none", "skill not recorded", "stalta-detection v0.3"]
+
+
+def test_condition_labels_and_key_use_the_badge_colours():
+    html = (ROOT / "site/index.html").read_text()
+    css = (ROOT / "site/styles.css").read_text()
+    for cls, label in [("cond-none", "generic-coding-agent"), ("cond-drafted", "drafted"), ("cond-evaluated", "evaluated")]:
+        assert f'<span class="cond {cls}">{label}</span>' in html, "the key under the chart names every condition"
+    assert ".cond-drafted { background: #a85600" in css  # gaia-skills not-evaluated badge
+    assert ".cond-evaluated { background: #1f7a5c" in css  # gaia-skills evaluated badge
+
+
+def test_board_table_draws_a_condition_label_per_row():
+    import re
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    js = (ROOT / "site/board.js").read_text()
+    table = re.search(r"const CONDITION_CLASS = \{.*?\n\};\n\nfunction conditionChip\(condition\) \{.*?\n\}", js, re.S).group(0)
+    probe = """
+globalThis.document = { createElement: () => ({}) };
+""" + table + """
+console.log(JSON.stringify(["generic-coding-agent", "drafted", "evaluated", "legacy+skill"].map((c) => conditionChip(c).className)));
+"""
+    out = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == ["cond cond-none", "cond cond-drafted", "cond cond-evaluated", "cond cond-other"]
