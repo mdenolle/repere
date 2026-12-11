@@ -25,6 +25,25 @@ there cross-references the version that delivered it.
   The branch's aRCADA corpus and its 39 items were not ported: the corpus
   carries publisher abstracts with unconfirmed redistribution terms, and RCA
   golden items now belong to RCA Atlas.
+
+- **Public releases on Hugging Face with Croissant metadata.** Two public
+  development splits are on the Hub under `gaia-hazlab`, one DOI each:
+  `repere-codameter` (4 rows, revision `3306d31`, tag v0.1) and
+  `repere-synthetic-stalta` (11 rows plus the CI.MWC seed waveform, revision
+  `2a38ac6`, tag v0.2). `datasets/releases.yaml` defines each release (suites,
+  license, RAI text, readiness profile); an OOI RCA entry is a placeholder.
+  `src/repere/croissant.py` writes Croissant 1.1 with the RAI extension,
+  GeoCroissant 1.0 for releases with a station and a time span, and one
+  Croissant Tasks `TaskProblem` per suite. `scripts/build_hf_release.py`
+  builds the folder and refuses held-out rows even when a hidden split is on
+  the machine; `scripts/publish_hf_release.py` re-checks and uploads;
+  `scripts/push_hidden_split.py` backs up the held-out files to the private
+  `gaia-hazlab/repere-hidden`. Guide: `docs/golden_packaging/HF_RELEASES.md`.
+  Checked with mlcroissant 1.1.1 (validate, and every record read back from the
+  Hub) and the Croissant Tasks SHACL shapes. `tests/test_hf_release.py`.
+
+- RCA Atlas placeholders on the landing page (Q&A, agent tasks, routing,
+  each marked "soon") while the Atlas suites are built (ROADMAP P3.7).
 - **RCA Atlas owns the RCA golden items; Repère pulls them.**
   `src/repere_suites/atlas/` pins `coszo-hub/RCA-Atlas` at a commit and the
   SHA-256 of 11 dataset files, `scripts/pull_atlas.py` downloads them into
@@ -130,6 +149,18 @@ there cross-references the version that delivered it.
 
 ### Fixed
 
+- **The board shows the full July run again.** The 2026-09-23 sweep (3
+  models, first 4 items per suite) had replaced the July board (5 models
+  including claude-haiku and deepseek-r1, every item: codameter 20, lit_rag 12,
+  synthetic_stalta 11), so STA/LTA and dv/v looked empty. The July rows are
+  rebuilt in schema v0.2 with `build_leaderboard`, scores unchanged, marked
+  single run; `skill_lift.json` is the July file. The September data stays in
+  history at `d341d2f` until the GPU-host sweep (ROADMAP P3.6) replaces both.
+- **The cost chart no longer stacks every $0 model on one line.** Rows sharing
+  an x value are offset a few pixels, or spread across the plot when every
+  configuration costs $0, as the board already did; the note says so and the
+  tooltip keeps the true value. An all-$0 run no longer prints `$0.000` ticks or
+  a `NaN` label.
 - **PR #54 committed two RCA Atlas rows** (`route-001`, `route-005`) as the
   golden-packaging example. The example is now the
   one public row of Repère's own orchestration suite. The rows remain in git

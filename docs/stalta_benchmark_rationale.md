@@ -99,8 +99,8 @@ Develop the skill **after** these conditions are true:
 4. You want to evaluate a domain-assisted coding agent, not only a raw general coding agent.
 5. You can version the skill and treat it as part of the model/agent configuration in leaderboard metadata.
 
-Do **not** create the skill too early if the goal is to measure a baseline general coding agent. A skill changes the agent's capabilities and should be treated as an experimental condition. The leaderboard should distinguish, for example, `generic-coding-agent` from `SeismoDataAgent+skill-v0.1`.
+Do **not** create the skill too early if the goal is to measure a baseline general coding agent. A skill changes the agent's capabilities and should be treated as an experimental condition. The leaderboard distinguishes `generic-coding-agent` from `drafted` (a skill loaded, named by `skill_name` and `skill_version`).
 
 A first draft skill now lives under `.github/skills/seismo-data-agent/SKILL.md` and should be invoked only for seismology data-analysis tasks. It contains concise workflow instructions, common ObsPy patterns, catalog/TauP decision rules, and explicit anti-hallucination requirements. It should not include private golden answers.
 
-When this skill is used in an eval, the result should be recorded as a separate leaderboard condition, for example `SeismoDataAgent+skill-v0.1-draft`. See `docs/leaderboard_conditions.md` for the result metadata fields.
+When this skill is used in an eval, the result should be recorded under the `drafted` condition with `skill_name = "seismo-data-agent"` and `skill_version = "v0.1-draft"`. See `docs/leaderboard_conditions.md` for the result metadata fields.

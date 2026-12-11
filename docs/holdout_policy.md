@@ -56,7 +56,10 @@ $REPERE_EVAL_DATA_DIR                     # default: <repo>/data/private/ (gitig
 ├── sta_lta_test.yaml                     # held-out event rows
 ├── gaia_data_downloader_test.yaml        # held-out task rows
 ├── synthetic_stalta_test.yaml            # gold onsets for the generated split
-├── SECRET_SEED                           # the generator seed (Mode A suites)
+├── codameter_golden/                     # dv/v hidden recipes + manifest (build-hidden codameter);
+│                                         #   repere_suites.dvv sets CODAMETER_GOLDEN_DIR to it
+├── SECRET_SEED                           # Mode A generator seed, fetched only for a build;
+│                                         #   its home is the maintainers' private S3 bucket
 └── fixtures/
     └── sta_lta.<suite>.test.json         # exported held-out prompts + gold
 ```

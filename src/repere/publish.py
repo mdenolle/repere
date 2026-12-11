@@ -93,7 +93,7 @@ PUBLISHABLE_ROW_FIELDS = frozenset(
 
 # Values that are strings must look like identifiers, not prose. A scorer
 # explanation or a model completion fails this; "claude-haiku-4-5-20251001",
-# "synthetic_stalta" and "stalta-detection+skill-v0.3" pass.
+# "synthetic_stalta", "drafted" and "v0.1-draft" pass.
 _IDENTIFIER = re.compile(r"^[\w.:@+/-]{0,120}$")
 
 # Fields allowed to hold a free-form string, because they are human labels.

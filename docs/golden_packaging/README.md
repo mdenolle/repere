@@ -1,5 +1,8 @@
 # Packaging a golden data set for Repère
 
+> Publishing a public split on Hugging Face, with Croissant/GeoCroissant
+> metadata and a DOI: [`HF_RELEASES.md`](HF_RELEASES.md).
+
 How a golden set goes from "cases I wrote" to a pinned, versioned artifact a
 leaderboard row can cite. This page collects what is already spread across
 `datasets/README.md`, `docs/dataset_submission.md`, `docs/golden_data_provisioning.md`
@@ -35,7 +38,8 @@ the right authoring surface in front of it.
 One JSON object per line, one `(prompt, gold)` pair per object. Machine-readable
 schemas: [`schema/benchmark_row.schema.json`](schema/benchmark_row.schema.json),
 [`schema/manifest.schema.json`](schema/manifest.schema.json). The source of truth is the
-`BenchmarkRow` dataclass in `src/repere/export.py`.
+`BenchmarkRow` dataclass in `src/repere/export.py`. Files to copy for a new
+set, with rows checked against both: [`template/`](template/).
 
 | Field | Type | Rule |
 |---|---|---|

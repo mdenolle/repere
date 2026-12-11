@@ -1,0 +1,61 @@
+# One entry for datasets/releases.yaml, the release list introduced on branch
+# hf-releases-croissant (not yet on main). Field names are copied from the
+# codameter and synthetic_stalta entries there; scripts/build_hf_release.py
+# reads them to write the dataset card, croissant.json and tasks.jsonld.
+# Paste under `releases:` and replace every TODO(contributor).
+
+  TODO_release_name:                       # TODO(contributor): key used by build_hf_release.py <name>
+    status: release
+    hf_repo: gaia-hazlab/repere-TODO       # public, one repo per release
+    hf_revision: null                      # filled after publishing
+    doi: null                              # filled after "Generate DOI" on the Hub
+    pretty_name: "Repère TODO: short name (public development split)"
+    version: v0.1
+    suites:
+      - cls: repere_suites.TODO.items:TODOSuite   # TODO(contributor): module:Class
+        output: >-
+          TODO(contributor): what the model must return.
+        evaluation: >-
+          TODO(contributor): scorer name, metric, tolerance, what 0 and 1 mean.
+    license: mit                           # TODO(contributor); `other` + license_name/license_url/license_note for mixed terms
+    license_url: https://opensource.org/license/mit
+    description: >-
+      TODO(contributor): same text as the card's opening paragraph.
+    keywords: [seismology, agent evaluation, benchmark]   # TODO(contributor)
+    data_origin: TODO                      # simulated or derived in the existing entries
+    # cite_also: ["TODO source-data citation with DOI"]
+    # depends_on: {name: TODO, url: TODO, version: "TODO", commit: TODO}
+    # geo:                                 # only for data with a place; enables GeoCroissant
+    #   station: NET.STA.LOC.CHA
+    #   latitude: TODO
+    #   longitude: TODO
+    #   elevation_m: TODO
+    #   crs: "EPSG:4326"
+    #   temporal_coverage: "START/END"
+    #   sampling_rate_hz: TODO
+    rai:
+      dataCollection: >-
+        TODO(contributor)
+      dataCollectionType: [TODO]           # e.g. Simulation, Secondary Data Analysis
+      dataLimitations: >-
+        TODO(contributor)
+      dataBiases: >-
+        TODO(contributor)
+      personalSensitiveInformation: None.
+      dataUseCases: >-
+        TODO(contributor). Not for training.
+      dataReleaseMaintenancePlan: >-
+        Versioned with Repère; a changed row, scorer or recipe is a new version with a new DOI.
+    readiness:                             # level 0, 1, 2 or null; evidence named; never summed
+      A1: {level: null}
+      A2: {level: null}
+      A3: {level: null}
+      A4: {level: null}
+      B1: {level: null}
+      B7: {level: null}
+      D1: {level: null}
+      D2: {level: null}
+      D3: {level: null}
+      D4: {level: null}
+      D5: {level: null}
+      D6: {level: null}
