@@ -81,7 +81,7 @@ def test_a_model_completion_is_refused():
 
 def test_identifier_shaped_strings_pass():
     check_payload(_payload(model_id="claude-haiku-4-5-20251001"))
-    check_payload(_payload(agent_condition="stalta-detection+skill-v0.3"))
+    check_payload(_payload(agent_condition="drafted", skill_name="stalta-detection", skill_version="v0.3"))
     check_payload(_payload(suite="sta_lta.intent_extraction"))
 
 

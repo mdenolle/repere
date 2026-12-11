@@ -6,7 +6,7 @@
     {
       "rank": 1,
       "model_id": "deepseek-r1:7b",
-      "agent_condition": "literature-retrieval+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "lit_rag",
       "score_mean": 1.0,
       "score_ci95": null,
@@ -58,7 +58,7 @@
     {
       "rank": 2,
       "model_id": "qwen2.5:7b",
-      "agent_condition": "dvv-processing+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "codameter",
       "score_mean": 1.0,
       "score_ci95": null,
@@ -162,7 +162,7 @@
     {
       "rank": 4,
       "model_id": "qwen2.5:7b",
-      "agent_condition": "literature-retrieval+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "lit_rag",
       "score_mean": 1.0,
       "score_ci95": null,
@@ -266,7 +266,7 @@
     {
       "rank": 6,
       "model_id": "claude-haiku-4-5-20251001",
-      "agent_condition": "literature-retrieval+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "lit_rag",
       "score_mean": 1.0,
       "score_ci95": null,
@@ -318,7 +318,7 @@
     {
       "rank": 7,
       "model_id": "claude-haiku-4-5-20251001",
-      "agent_condition": "dvv-processing+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "codameter",
       "score_mean": 1.0,
       "score_ci95": null,
@@ -370,7 +370,7 @@
     {
       "rank": 8,
       "model_id": "llama3.1:8b",
-      "agent_condition": "dvv-processing+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "codameter",
       "score_mean": 0.9999374792772805,
       "score_ci95": null,
@@ -422,7 +422,7 @@
     {
       "rank": 9,
       "model_id": "llama3.1:8b",
-      "agent_condition": "literature-retrieval+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "lit_rag",
       "score_mean": 0.8916666666666666,
       "score_ci95": null,
@@ -526,7 +526,7 @@
     {
       "rank": 11,
       "model_id": "olmo2:7b",
-      "agent_condition": "dvv-processing+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "codameter",
       "score_mean": 0.7836701782885818,
       "score_ci95": null,
@@ -578,7 +578,7 @@
     {
       "rank": 12,
       "model_id": "claude-haiku-4-5-20251001",
-      "agent_condition": "stalta-detection+skill-v0.3",
+      "agent_condition": "drafted",
       "suite": "synthetic_stalta",
       "score_mean": 0.7575757575757577,
       "score_ci95": null,
@@ -630,7 +630,7 @@
     {
       "rank": 13,
       "model_id": "olmo2:7b",
-      "agent_condition": "literature-retrieval+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "lit_rag",
       "score_mean": 0.75,
       "score_ci95": null,
@@ -682,7 +682,7 @@
     {
       "rank": 14,
       "model_id": "deepseek-r1:7b",
-      "agent_condition": "dvv-processing+skill-v0.1",
+      "agent_condition": "drafted",
       "suite": "codameter",
       "score_mean": 0.7304873914723663,
       "score_ci95": null,
@@ -1306,7 +1306,7 @@
     {
       "rank": 26,
       "model_id": "olmo2:7b",
-      "agent_condition": "stalta-detection+skill-v0.3",
+      "agent_condition": "drafted",
       "suite": "synthetic_stalta",
       "score_mean": 0.10909090909090909,
       "score_ci95": null,
@@ -1358,7 +1358,7 @@
     {
       "rank": 27,
       "model_id": "qwen2.5:7b",
-      "agent_condition": "stalta-detection+skill-v0.3",
+      "agent_condition": "drafted",
       "suite": "synthetic_stalta",
       "score_mean": 0.10909090909090909,
       "score_ci95": null,
@@ -1410,7 +1410,7 @@
     {
       "rank": 28,
       "model_id": "llama3.1:8b",
-      "agent_condition": "stalta-detection+skill-v0.3",
+      "agent_condition": "drafted",
       "suite": "synthetic_stalta",
       "score_mean": 0.09999999999999999,
       "score_ci95": null,
@@ -1462,7 +1462,7 @@
     {
       "rank": 29,
       "model_id": "deepseek-r1:7b",
-      "agent_condition": "stalta-detection+skill-v0.3",
+      "agent_condition": "drafted",
       "suite": "synthetic_stalta",
       "score_mean": 0.045454545454545456,
       "score_ci95": null,
