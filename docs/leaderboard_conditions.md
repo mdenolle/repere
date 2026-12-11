@@ -35,10 +35,6 @@ that cheats (edits inputs, changes a threshold, opens graders or answer keys) ke
 `drafted`, whatever the score. gaia-skills shows its "evaluated" badge only for a row marked
 `evaluated` at the plugin's current version.
 
-Rows written before this rule use labels such as `dvv-processing+skill-v0.1`. The board labels
-rows by `model_id` and `agent_condition` (`site/board.js`), so it should also show `skill_name`
-once rows use the bare `drafted` and `evaluated` values.
-
 ## Why this matters
 
 A raw coding agent and a seismology-guided agent are different experimental conditions. The skill may improve correctness by reminding the model to:
