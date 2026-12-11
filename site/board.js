@@ -250,6 +250,21 @@ function bLegend(rows) {
   box.append(key);
 }
 
+// Condition label colours match the GAIA badges in gaia-skills: amber for a
+// drafted skill, green for an evaluated one. The key under the chart explains them.
+const CONDITION_CLASS = {
+  "generic-coding-agent": "cond-none",
+  drafted: "cond-drafted",
+  evaluated: "cond-evaluated",
+};
+
+function conditionChip(condition) {
+  const chip = document.createElement("span");
+  chip.className = `cond ${CONDITION_CLASS[condition] || "cond-other"}`;
+  chip.textContent = condition;
+  return chip;
+}
+
 function bTable(rows) {
   const body = document.querySelector("#board-table-body");
   if (!body) return;
@@ -278,7 +293,8 @@ function bTable(rows) {
     cells.forEach((text, i) => {
       const cell = document.createElement(i === 0 ? "th" : "td");
       if (i === 0) cell.setAttribute("scope", "row");
-      cell.textContent = text;
+      if (i === 2) cell.append(conditionChip(text));
+      else cell.textContent = text;
       tr.append(cell);
     });
     body.append(tr);

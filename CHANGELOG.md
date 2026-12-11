@@ -13,6 +13,12 @@ there cross-references the version that delivered it.
 
 ### Added
 
+- **Coloured skill-condition labels and a condition key on the board.** The
+  table's Condition column shows `generic-coding-agent` outlined, `drafted` in
+  amber and `evaluated` in green, the colours of the gaia-skills GAIA badges;
+  a key under the chart says what each means. `site/board.js`,
+  `site/index.html`, `site/styles.css`; tests in
+  `tests/test_skill_condition.py` and `site/test/board_render_test.mjs`.
 - **`attribution` and `abstention` scorers, and a hard-distractor shortlist,**
   ported from the archived branch `archive/lit-rag-ooi-rca-2026-09` to score
   RCA Atlas answers (ROADMAP P3.7). `attribution` reports citation validity,
