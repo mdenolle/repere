@@ -14,6 +14,7 @@ Three groups:
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -371,24 +372,25 @@ def test_stalta_script_output_is_unchanged(master, stalta, tmp_path, no_seed_env
     assert (tmp_path / "synthetic_stalta_test.yaml").read_text() == expected
 
 
+def _git_status(repo):
+    """Porcelain status, or None when git or a work tree is missing (sdist, tarball)."""
+    if shutil.which("git") is None:
+        return None
+    r = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True, check=False
+    )
+    return r.stdout if r.returncode == 0 else None
+
+
 def test_build_leaves_the_worktree_clean(stalta, tmp_path, no_seed_env, monkeypatch):
-    before = subprocess.run(
-        ["git", "-C", str(REPO), "status", "--porcelain"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    before = _git_status(REPO)
+    if before is None:
+        pytest.skip("needs git and a git work tree")
     monkeypatch.setenv("REPERE_EVAL_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("REPERE_SECRET_SEED", str(TEST_SEED))
     assert cli.main(["synthetic_stalta", "--n-variants", "1"]) == 0
     assert (tmp_path / "synthetic_stalta_test.yaml").exists()
-    after = subprocess.run(
-        ["git", "-C", str(REPO), "status", "--porcelain"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert after == before
+    assert _git_status(REPO) == before
 
 
 # --------------------------------------------------------------------------- #
