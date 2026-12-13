@@ -282,3 +282,12 @@ pre code { background: none; color: inherit; padding: 0; }
 @media (max-width: 700px) {
   #tooltip { max-width: min(300px, calc(100vw - 24px)); font-size: 0.8rem; }
 }
+
+/* Skill condition labels (board table and key); colours match the GAIA badges */
+.cond { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; line-height: 1.5; }
+.cond-none { border: 1px solid var(--stone); color: var(--stone); background: var(--paper); }
+.cond-drafted { background: #a85600; color: #ffffff; }
+.cond-evaluated { background: #1f7a5c; color: #ffffff; }
+.cond-other { background: var(--lav-2); color: var(--ink); }
+.cond-key { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 12px; font-size: 0.85rem; color: var(--stone); }
+.cond-item { display: inline-flex; align-items: center; gap: 8px; }

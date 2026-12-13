@@ -240,6 +240,11 @@
                aria-label="Cost versus deterministic score, with the frontier per eval"></svg>
 
           <div class="legend" id="board-legend"></div>
+          <div class="cond-key" aria-label="What the skill condition means">
+            <span class="cond-item"><span class="cond cond-none">generic-coding-agent</span>no skill loaded</span>
+            <span class="cond-item"><span class="cond cond-drafted">drafted</span>skill loaded, not yet past its task floors</span>
+            <span class="cond-item"><span class="cond cond-evaluated">evaluated</span>every task floor met on the hidden split, no cheating run</span>
+          </div>
           <p class="chart-note" id="board-note"></p>
 
           <ul class="chart-note" id="board-warnings" hidden></ul>

@@ -15,7 +15,8 @@ Each result JSON may include these optional fields:
 If the fields are missing, the exporter treats the row as `generic-coding-agent`. The board shows
 `skill_name` and `skill_version` in a Skill column beside the condition, so rows marked `drafted`
 stay distinguishable. Rows written before this rule used labels such as
-`dvv-processing+skill-v0.1`; the published board data now reads `drafted` for them.
+`dvv-processing+skill-v0.1`; the published board data now reads `drafted` for them. The condition itself is a coloured label (outlined `generic-coding-agent`, amber `drafted`,
+green `evaluated`), explained by a key under the chart.
 
 ## Rows for gaia-skills plugins
 
