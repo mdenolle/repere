@@ -15,6 +15,12 @@ created private (0700) and must be outside the git tree.
 
     pixi run -e rca python -m repere_suites.dvv.bench.run config/dvv/agent_pilot.yaml
     pixi run -e rca python -m repere_suites.dvv.bench.run config/dvv/agent_pilot.yaml --models qwen3.5-4b --limit 2
+
+Hosted models (config/models/api_models.yaml, e.g. Claude) skip step 1 and are
+billed per token, so the runner refuses them without ``--allow-paid``:
+
+    pixi run -e rca python -m repere_suites.dvv.bench.run config/dvv/base_cases.yaml \
+        --models claude-haiku-5-5 --allow-paid
 """
 from __future__ import annotations
 
@@ -46,6 +52,7 @@ from . import SCHEMA_VERSION, serve
 from .task import CONDITIONS, TASK_TYPES, make_task
 
 RESULT_SCHEMA = "dvv.bench.result.v0.1"
+API_MODELS = REPO / "config" / "models" / "api_models.yaml"
 # A response "succeeds" when its error reaches the target: the error a textbook
 # processing gets on the same data without the nuisance (score 1 on codameter's scale).
 SUCCESS_SCORE = 0.999
@@ -113,6 +120,50 @@ def pairs(cfg: dict[str, Any]) -> list[tuple[str, str]]:
 # ---------------------------------------------------------------------------
 def _finite(v: Any) -> Any:
     return None if isinstance(v, float) and not math.isfinite(v) else v
+
+
+def _run_api_model(name: str, spec: dict[str, Any], cfg: dict[str, Any], run: dict[str, Any], run_dir: Path,
+                   dataset: Any, by_id: dict[str, dict[str, Any]], limit: int | None) -> list[dict[str, Any]]:
+    """One hosted model through every (condition, task) pair. No server, no GPU."""
+    from inspect_ai import eval as inspect_eval
+    from inspect_ai.model import GenerateConfig, get_model
+
+    gen = cfg["generation"]
+    # Sampling knobs (temperature, seed) are rejected by current Claude models; the
+    # provider's defaults are recorded instead. Thinking is off, as for the open models.
+    config = GenerateConfig(max_tokens=gen["max_tokens"], max_tool_output=gen["max_tool_output"],
+                            reasoning_effort=spec.get("reasoning_effort"))
+    prof = {"name": name, "hf_id": spec["inspect_id"], "full_revision": spec["inspect_id"],
+            "family": spec["family"], "size_b": spec.get("size_b"), "max_model_len": None}
+    entry: dict[str, Any] = {"hf_id": spec["inspect_id"], "provider": spec["inspect_id"].split("/", 1)[0],
+                             "family": spec["family"], "size_b": spec.get("size_b"), "billed": True,
+                             "revision": spec["inspect_id"],
+                             "generation": {"max_tokens": gen["max_tokens"], "max_tool_output": gen["max_tool_output"],
+                                            "reasoning_effort": spec.get("reasoning_effort"),
+                                            "temperature": "provider default", "seed": None}}
+    run["models"][name] = entry
+    print(f"[run] === {name} ({spec['inspect_id']}, billed per token) ===", flush=True)
+    t0 = time.time()
+    model = get_model(spec["inspect_id"], config=config)
+    rows: list[dict[str, Any]] = []
+    for condition, task_type in pairs(cfg):
+        lim = cfg["limits"]
+        task = make_task(str(dataset.root), condition=condition, task_type=task_type,
+                         max_tool_calls=lim["max_tool_calls"], tool_timeout_s=lim["tool_timeout_s"],
+                         time_limit_s=lim["time_limit_s"], ids=cfg.get("ids"))
+        print(f"[run] {name} · {condition} · {task_type}: {len(task.dataset)} cases × {cfg['epochs']} epoch(s)",
+              flush=True)
+        logs = inspect_eval(task, model=model, epochs=cfg["epochs"], limit=limit, max_samples=cfg["max_samples"],
+                            log_dir=str(run_dir / "logs"), display="none", fail_on_error=False,
+                            score_display=False)
+        new = rows_from_log(logs[0], run=run, prof=prof, condition=condition, task_type=task_type,
+                            by_id=by_id, gpu=_NoGPU().summary())
+        rows.extend(new)
+        sc = [r["scientific_score"] or 0.0 for r in new]
+        print(f"[run]   mean score {statistics.fmean(sc):.3f} over {len(new)} responses" if sc
+              else "[run]   no responses", flush=True)
+    entry["wall_clock_s"] = round(time.time() - t0, 1)
+    return rows
 
 
 def rows_from_log(log: Any, *, run: dict[str, Any], prof: dict[str, Any], condition: str, task_type: str,
@@ -234,6 +285,27 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
 # ---------------------------------------------------------------------------
 # the run
 # ---------------------------------------------------------------------------
+def load_api_profiles(path: Path = API_MODELS) -> dict[str, dict[str, Any]]:
+    """Hosted models, billed per token. Empty when the file is missing."""
+    if not path.is_file():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {name: {"name": name, **p} for name, p in (data.get("models") or {}).items()}
+
+
+class _NoGPU:
+    """Stands in for GPUSampler when the model runs at the provider."""
+
+    def __enter__(self) -> _NoGPU:
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        return None
+
+    def summary(self) -> dict[str, Any]:
+        return {}
+
+
 def _agent_env_identity() -> dict[str, Any]:
     from repere.bwrap_sandbox import BwrapConfig
 
@@ -262,7 +334,7 @@ def _stop_others(prof: dict[str, Any], profiles: dict[str, dict[str, Any]]) -> N
 
 
 def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limit: int | None = None,
-                   keep_server: bool = False) -> Path:
+                   keep_server: bool = False, allow_paid: bool = False) -> Path:
     from inspect_ai import eval as inspect_eval
     from inspect_ai.model import GenerateConfig, get_model
 
@@ -277,10 +349,20 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
     dataset = load_dataset(cfg)
     by_id = dataset.by_id()
     profiles = serve.load_profiles()
+    api = load_api_profiles()
     names = models or list(cfg["models"])
-    unknown = [n for n in names if n not in profiles]
+    unknown = [n for n in names if n not in profiles and n not in api]
     if unknown:
-        raise KeyError(f"models not in open_models.yaml: {unknown}")
+        raise KeyError(f"models not in open_models.yaml or api_models.yaml: {unknown}")
+    paid = [n for n in names if n in api]
+    if paid and not allow_paid:
+        raise PermissionError(f"{paid} are billed per token; pass --allow-paid to run them")
+    if paid:
+        from dotenv import load_dotenv
+
+        # The key lives in .env.paid, not .env: Inspect loads .env into every evaluation,
+        # open-model sweeps included, and a key has no business there.
+        load_dotenv(REPO / ".env.paid", override=False)  # ANTHROPIC_API_KEY; never printed or logged
     agent_env = _agent_env_identity()
     if "agent" in cfg["conditions"] and not agent_env["exists"]:
         raise FileNotFoundError(f"agent sandbox environment missing at {agent_env['python_env']}: "
@@ -305,6 +387,10 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
     rows: list[dict[str, Any]] = []
     try:
         for name in names:
+            if name in api:
+                rows.extend(_run_api_model(name, api[name], cfg, run, run_dir, dataset, by_id, limit))
+                write_outputs(run_dir, run, rows)
+                continue
             prof = dict(profiles[name])
             entry: dict[str, Any] = {"hf_id": prof["hf_id"], "family": prof["family"], "size_b": prof["size_b"],
                                      "max_model_len": prof["max_model_len"], "tool_parser": prof["tool_parser"],
@@ -356,7 +442,7 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
             entry["wall_clock_s"] = round(time.time() - t0, 1)
     finally:
         if not keep_server:
-            for name in names:
+            for name in (n for n in names if n in profiles):
                 p = profiles[name]
                 if p["hf_id"] in serve.served_models(p):
                     serve.stop(p)
@@ -369,11 +455,14 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("config", type=Path, help="experiment file, e.g. config/dvv/agent_pilot.yaml")
-    ap.add_argument("--models", nargs="+", help="run only these models (names in open_models.yaml)")
+    ap.add_argument("--models", nargs="+", help="run only these models (names in open_models.yaml or api_models.yaml)")
     ap.add_argument("--limit", type=int, help="first N cases of each task only (a quick check)")
     ap.add_argument("--keep-server", action="store_true", help="leave the last model's server running")
+    ap.add_argument("--allow-paid", action="store_true",
+                    help="allow hosted models from api_models.yaml, which are billed per token")
     a = ap.parse_args(argv)
-    run_experiment(load_config(a.config), models=a.models, limit=a.limit, keep_server=a.keep_server)
+    run_experiment(load_config(a.config), models=a.models, limit=a.limit, keep_server=a.keep_server,
+                   allow_paid=a.allow_paid)
     return 0
 
 

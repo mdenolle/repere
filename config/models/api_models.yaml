@@ -1,0 +1,32 @@
+# Hosted reference models for the dv/v agent benchmark, billed per token.
+#
+# These run through the provider's API, not on our GPU. The runner refuses them
+# unless it is given --allow-paid, so a sweep config cannot spend money by
+# accident. The API key is read from the gitignored repere/.env.paid
+# (ANTHROPIC_API_KEY=..., mode 600), and only when --allow-paid is given. It is
+# NOT kept in .env, because Inspect loads .env into every evaluation. The agent
+# sandbox starts from an empty environment (tests/test_bwrap_sandbox.py checks
+# that a key in the harness environment is invisible inside it).
+#
+# Fields
+#   inspect_id     provider/model as Inspect AI names it; the model id is itself
+#                  the pinned snapshot (no date suffix exists for these models)
+#   family         label on the board
+#   size_b         null: the provider does not publish parameter counts
+#   reasoning_effort  "none" = thinking off, the same protocol as the open models
+#                  (Inspect sends {type: disabled} to Haiku 5.5 and
+#                  {type: between_tools}, its lowest setting, to Sonnet 5.5)
+#
+# Prices: src/repere_suites/rca/pricing/prices.yaml (card_id = the name below).
+
+models:
+  claude-haiku-5-5:
+    inspect_id: anthropic/claude-haiku-5-5
+    family: claude
+    size_b: null
+    reasoning_effort: none
+  claude-sonnet-5-5:
+    inspect_id: anthropic/claude-sonnet-5-5
+    family: claude
+    size_b: null
+    reasoning_effort: none

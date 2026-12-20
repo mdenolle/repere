@@ -53,3 +53,21 @@ def test_memory_limit_is_enforced():
         assert not res.success and "allocated" not in res.stdout
     finally:
         sb.directory.cleanup()
+
+
+@needs
+def test_api_keys_never_reach_the_sandbox(monkeypatch):
+    # The runner loads ANTHROPIC_API_KEY into its own environment for hosted models;
+    # code the agent runs must not be able to read it.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-real-key")
+    monkeypatch.setenv("HF_TOKEN", "hf-test-not-a-real-token")
+    sb = BwrapSandboxEnvironment(BwrapConfig())
+    try:
+        res = asyncio.run(sb.exec(["python", "-c", "import os; print(sorted(os.environ))"], timeout=60))
+        assert res.success, res.stderr
+        assert "ANTHROPIC_API_KEY" not in res.stdout and "HF_TOKEN" not in res.stdout
+        res = asyncio.run(sb.exec(["bash", "-c", "cat /proc/1/environ /proc/self/environ 2>/dev/null | tr '\\0' '\\n'"],
+                                  timeout=60))
+        assert "sk-test" not in res.stdout and "hf-test" not in res.stdout
+    finally:
+        sb.directory.cleanup()

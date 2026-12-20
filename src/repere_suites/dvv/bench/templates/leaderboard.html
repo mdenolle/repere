@@ -189,7 +189,7 @@ footer a{color:var(--purple);text-decoration:none;font-weight:600}
 {
 const D=JSON.parse(document.getElementById("lbdata").textContent);
 const NU=D.nuisances;const NUL={none:"none",white_noise:"white noise",colored_noise:"colored noise",time_shift:"time shift",channel_gaps:"gaps",amplitude_variation:"amplitude"};
-const FAM={Qwen:"var(--c4)",Gemma:"var(--c3)",Olmo:"var(--c2)"};
+const FAM={Qwen:"var(--c4)",Gemma:"var(--c3)",Olmo:"var(--c2)",Claude:"var(--c1)"};
 const fc=f=>FAM[f]||"var(--stone)";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const T=(x,k)=>x.tasks[k]||null;
@@ -221,7 +221,7 @@ function board(){
     <div class="sval"><b>${v.toFixed(2)}</b><span>${l!=null?`${l.toFixed(2)} to ${h.toFixed(2)}`:""}</span></div>`;
   const main=`<tr class="row${i==0&&v!=null&&sort!="tok"?" top":""}" data-m="${esc(x.id)}" tabindex="0" aria-expanded="${open==x.id}">
    <td class="rank">${i+1}</td>
-   <td class="who"><b>${esc(x.m)}</b><span><i class="dot" style="background:${fc(x.f)}"></i>${esc(x.f)} · ${x.b??"?"} B</span></td>
+   <td class="who"><b>${esc(x.m)}</b><span><i class="dot" style="background:${fc(x.f)}"></i>${esc(x.f)} · ${x.b==null?"hosted, billed per token":x.b+" B"}</span></td>
    <td class="skill">${sk}</td>
    <td class="lift">${L==null?`<b class="na">–</b>`:`<b class="${L<0?"neg":""}">${L>=0?"+":"−"}${Math.abs(L).toFixed(2)}</b>`}<div class="note">vs no tools</div></td>
    <td><div class="strip" title="${esc(NU.map((n,j)=>NUL[n]+": "+(nuv(x)[j]==null?"not tested":nuv(x)[j].toFixed(2))).join(" · "))}">${nuv(x).map(v=>v==null?`<i class="nt"></i>`:`<i style="background:${heat(v)}"></i>`).join("")}</div><div class="note">${rob(x)==null?"–":"worst "+rob(x).toFixed(2)}</div></td>

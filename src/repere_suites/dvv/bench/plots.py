@@ -64,7 +64,9 @@ def plot_run(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]) -> 
         _style(ax)
         sel = [s for s in summ if s["condition"] == cond and s["task_type"] == task]
         for fam in families:
-            pts = sorted((s for s in sel if s["family"] == fam), key=lambda s: (s["size_b"], s["model"]))
+            # hosted models publish no size, so they have no place on this axis
+            pts = sorted((s for s in sel if s["family"] == fam and s.get("size_b") is not None),
+                         key=lambda s: (s["size_b"], s["model"]))
             pts = [s for s in pts if s.get("scientific_score_mean") is not None]
             if not pts:
                 continue
@@ -87,7 +89,7 @@ def plot_run(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]) -> 
             ax.text(0.01, m, " textbook processing", transform=ax.get_yaxis_transform(),
                     va="bottom", fontsize=8, color=INK2)
         ax.set_xscale("log")
-        sizes = sorted({r["size_b"] for r in rows})
+        sizes = sorted({r["size_b"] for r in rows if r.get("size_b") is not None})
         ax.set_xticks(sizes, [f"{s:g}B" for s in sizes])
         ax.minorticks_off()
         ax.set_xlabel("model size (billions of parameters, log scale)", fontsize=9, color=INK2)
@@ -99,7 +101,8 @@ def plot_run(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]) -> 
 
     # 2. model × nuisance grid
     models = sorted({(r["family"], r["size_b"], r["model"]) for r in rows},
-                    key=lambda t: (FAMILY_ORDER.index(t[0]) if t[0] in FAMILY_ORDER else 99, t[1], t[2]))
+                    key=lambda t: (FAMILY_ORDER.index(t[0]) if t[0] in FAMILY_ORDER else 99,
+                                   t[1] is None, t[1] or 0, t[2]))
     nuis = [n for n in NUISANCE_ORDER if any(r.get("nuisance") == n for r in rows)]
     nuis += sorted({r["nuisance"] for r in rows if r.get("nuisance") and r["nuisance"] not in nuis})
     cmap = LinearSegmentedColormap.from_list("seq", ["#f4f8fd", SERIES[0], "#0b3d7a"])

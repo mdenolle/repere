@@ -141,6 +141,21 @@ def test_model_profiles_are_complete():
         assert S.base_url(p).startswith("http://127.0.0.1:")  # localhost only
 
 
+def test_hosted_models_need_allow_paid(monkeypatch):
+    api = R.load_api_profiles()
+    assert {"claude-haiku-5-5", "claude-sonnet-5-5"} <= set(api)
+    for name, p in api.items():
+        assert p["inspect_id"].startswith("anthropic/") and p["reasoning_effort"] == "none", name
+    from repere_suites.rca.cost import load_price_map
+
+    pm = load_price_map()
+    assert all(pm.find(n) is not None for n in api)  # every billed model has a price card
+    cfg = R.load_config(R.REPO / "config" / "dvv" / "base_cases.yaml")
+    monkeypatch.setattr(R, "load_dataset", lambda c: type("D", (), {"by_id": lambda self: {}})())
+    with pytest.raises(PermissionError, match="allow-paid"):
+        R.run_experiment(cfg, models=["claude-haiku-5-5"])
+
+
 def _row(model, fam, size, cond, task, case, nuis, score, status="scored"):
     return {"model": model, "family": fam, "size_b": size, "condition": cond, "task_type": task,
             "case_id": case, "observation_id": case.split("-")[0], "nuisance": nuis, "epoch": 1,

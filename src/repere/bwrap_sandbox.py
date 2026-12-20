@@ -140,7 +140,9 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
             argv += ["--setenv", k, v]
         limits = ["/usr/bin/prlimit", f"--as={c.memory_mb * 1024**2}",
                   f"--fsize={c.max_file_mb * 1024**2}", "--"]
-        return [*argv, "--", *limits, *cmd]
+        # `env -i`: bwrap itself becomes PID 1 in the sandbox, and /proc/1/environ would show
+        # whatever bwrap inherited (API keys loaded by the harness included). Start it empty.
+        return ["/usr/bin/env", "-i", *argv, "--", *limits, *cmd]
 
     @override
     async def exec(self, cmd: list[str], input: str | bytes | None = None, cwd: str | None = None,
