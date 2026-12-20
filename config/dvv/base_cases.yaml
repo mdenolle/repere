@@ -32,4 +32,4 @@ epochs: 1
 max_samples: 4
 
 limits: {max_tool_calls: 20, tool_timeout_s: 180, time_limit_s: 1800}
-generation: {temperature: 0.0, seed: 1234, max_tokens: 4096}
+generation: {temperature: 0.0, seed: 1234, max_tokens: 4096, max_tool_output: 4096}

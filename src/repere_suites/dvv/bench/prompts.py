@@ -85,7 +85,9 @@ def tools_instructions(task_type: str, data_file: str, n_days: int, max_calls: i
         "matplotlib (files only, no display), xarray, ObsPy and codameter (a dv/v toolbox). "
         f"There is no internet access. The data file is `/work/{data_file}`. Use the `python` tool "
         "(each call is a fresh process: save intermediate results to files in /work) or the "
-        f"`bash` tool. You have at most {max_calls} tool calls in total; plan them. {hand_in}\n\n"
+        f"`bash` tool. You have at most {max_calls} tool calls in total; plan them. Each tool result "
+        "is cut after 4 KB, so print short summaries (shapes, statistics, a few values), not whole "
+        f"arrays. {hand_in}\n\n"
         + TOOLBOX_CARD)
 
 

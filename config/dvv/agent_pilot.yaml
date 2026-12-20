@@ -43,3 +43,4 @@ generation:
   temperature: 0.0
   seed: 1234
   max_tokens: 4096      # per model turn
+  max_tool_output: 4096 # bytes of each tool result the model sees (longer output is cut)

@@ -63,7 +63,9 @@ DEFAULTS: dict[str, Any] = {
     "tasks": ["dvv_series", "param_recommendation"],
     "epochs": 1,
     "limits": {"max_tool_calls": 20, "tool_timeout_s": 180, "time_limit_s": 1800},
-    "generation": {"temperature": 0.0, "seed": 1234, "max_tokens": 4096},
+    # max_tool_output: bytes of each tool result shown to the model (longer output is cut);
+    # keeps 20 calls inside a 32k-token context for every model.
+    "generation": {"temperature": 0.0, "seed": 1234, "max_tokens": 4096, "max_tool_output": 4096},
     "max_samples": 4,
     "ids": None,
 }
@@ -124,7 +126,10 @@ def rows_from_log(log: Any, *, run: dict[str, Any], prof: dict[str, Any], condit
         n_calls = sum(len(m.tool_calls or []) for m in s.messages if m.role == "assistant")
         limit = getattr(s.limit, "type", None) if s.limit else None
         if s.error is not None:
-            status, reason = "error", f"error: {s.error.message.splitlines()[0][:200]}"
+            msg = s.error.message
+            status = "error"
+            reason = ("context_overflow: the conversation outgrew the model's context window"
+                      if "maximum context length" in msg else f"error: {msg.strip().splitlines()[-1][:200]}")
         elif sc is None:
             status, reason = "void", "void: no score"
         else:
@@ -319,7 +324,8 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
             extra = {"chat_template_kwargs": prof["thinking"]} if prof.get("thinking") else None
             model = get_model(f"openai-api/local/{prof['hf_id']}", base_url=serve.base_url(prof), api_key="local",
                               config=GenerateConfig(temperature=gen["temperature"], seed=gen["seed"],
-                                                    max_tokens=gen["max_tokens"], extra_body=extra))
+                                                    max_tokens=gen["max_tokens"],
+                                                    max_tool_output=gen["max_tool_output"], extra_body=extra))
             entry["generation"] = {**gen, "extra_body": extra}
             for condition, task_type in pairs(cfg):
                 lim = cfg["limits"]

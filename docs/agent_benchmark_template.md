@@ -142,6 +142,13 @@ budget exploring and never saved anything. Later, in the public-case sweep, the
 parameter answer. Without the file rule, those runs measured how well the model
 followed the stopping instruction, not its processing judgment.
 
+**Output cap.** Each tool result the model sees is cut after 4 KB, and the
+model is told so. Every printed result stays in the conversation, and the
+conversation must fit in the model's context window (32,768 tokens here). In the
+public-case sweep, the 4 B model printed whole arrays until its conversation
+overflowed and the request failed. A context overflow is recorded as its own
+failure reason, `context_overflow`.
+
 **Reference card.** The question ends with a short card listing codameter's main
 functions and their exact signatures (`run_pipeline(ccfs, t, fs, cfg, eps_max)`,
 the configuration keys, what to do about missing days). Without the card, the
