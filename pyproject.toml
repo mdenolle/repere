@@ -125,6 +125,7 @@ where = ["src"]
     "data/public/cassettes/README.md",
     "bench/templates/validate.py",
 ]
+"repere_suites.dvv" = ["bench/templates/leaderboard.html", "bench/templates/metrics.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

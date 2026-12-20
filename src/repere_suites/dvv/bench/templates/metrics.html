@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repère agent leaderboard: metrics and cost</title>
+<meta name="claude:search" content="Plain-language definitions of every metric on the Repère dv/v agent leaderboard: skill score from RMS error against the true velocity change, success rate, tool lift, robustness to data problems, repeat agreement, hand-in rate, tool calls, textbook baseline, confidence intervals over observations, tokens, time, GPU hours and API cost including subscription credit. Similar to a benchmark methods page or evaluation glossary.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;
+ --ink:#2a1a4f;--purple:#4b2e83;--purple-deep:#341f63;--peri:#6d5bd0;--peri-light:#c3b8f0;--stone:#6f6890;
+ --lav:#f5f3fb;--lav-2:#ece8f7;--paper:#fff;--line:rgba(42,26,79,.10);
+ --c2:#1b7f79;--c3:#c2571a;--c5:#8a1f5e;--shadow:0 10px 30px rgba(42,26,79,.08);--radius:16px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--lav);color:var(--ink);font:16px/1.65 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.brand{font-family:Montserrat,Inter,system-ui,sans-serif;letter-spacing:-.01em;line-height:1.2;margin:0}
+.shell{width:min(1180px,calc(100% - 40px));margin:0 auto}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0;gap:16px;flex-wrap:wrap;border-bottom:1px solid rgba(255,255,255,.12)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;color:#fff;text-decoration:none;font-size:1.05rem}
+.brand-mark{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-weight:800;font-size:.85rem}
+.nav-links{display:flex;gap:20px;flex-wrap:wrap}
+.nav-links a{color:#fff;text-decoration:none;font-weight:500;font-size:.94rem;opacity:.85}
+.nav-links a:hover,.nav-links a[aria-current]{opacity:1;color:var(--peri-light)}
+.hero{background:linear-gradient(160deg,var(--ink) 0%,var(--purple-deep) 55%,var(--purple) 100%);color:#fff;border-radius:0 0 28px 28px;padding:0 0 56px;margin-bottom:48px}
+.hero-inner{padding-top:44px;max-width:68ch}
+.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:.72rem;font-weight:700;color:var(--peri-light);margin:0 0 14px}
+.hero h1{font-size:clamp(1.9rem,4.2vw,2.8rem);font-weight:800;margin-bottom:16px}
+.hero p{color:#ded8f2;font-size:1.06rem;margin:0}
+.toc{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.toc a{display:inline-block;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);color:#fff;text-decoration:none;font-weight:600;font-size:.88rem}
+.toc a:hover{border-color:#fff}
+section{margin-bottom:56px;scroll-margin-top:20px}
+.section-head{max-width:70ch;margin-bottom:22px}
+.section-head .eyebrow{color:var(--peri)}
+.section-head h2{font-size:clamp(1.4rem,2.8vw,2rem);font-weight:700;margin-bottom:8px}
+.lede{color:var(--stone);font-size:1.02rem;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 24px}
+.card h3{font-size:1.08rem;font-weight:700;margin-bottom:8px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.card h3 small{font:600 .72rem Inter,sans-serif;text-transform:uppercase;letter-spacing:.1em;color:var(--peri);white-space:nowrap}
+.card p{margin:0 0 8px;color:var(--ink)}
+.card p.how{color:var(--stone);font-size:.92rem}
+.card p.read{font-size:.92rem;border-left:3px solid var(--peri-light);padding-left:10px;margin-top:10px}
+.formula{font:500 .95rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--lav);border-radius:10px;padding:10px 14px;margin:10px 0;overflow-x:auto;white-space:nowrap}
+.scale{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--lav-2),var(--purple));margin:14px 0 6px}
+.scale-l{display:flex;justify-content:space-between;font-size:.82rem;color:var(--stone)}
+.pipe{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+@media(max-width:960px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.step{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.step b{display:block;font:700 1rem Montserrat,sans-serif;margin-bottom:4px}
+.step p{margin:0;font-size:.86rem;color:var(--stone);line-height:1.5}
+.step small{display:inline-block;margin-top:8px;font-size:.8rem;font-weight:600;color:var(--peri)}
+.step.priv{border-color:var(--c5)}.step.priv b,.step.priv small{color:var(--c5)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th{font:600 .76rem Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--stone);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.callout{background:var(--lav-2);border-radius:var(--radius);padding:18px 22px;font-size:.95rem}
+.callout b{color:var(--purple)}
+a{color:var(--purple)}
+footer{padding:28px 0 40px;color:var(--stone);font-size:.88rem;border-top:1px solid var(--line)}
+footer a{text-decoration:none;font-weight:600}
+</style>
+</head>
+<body>
+<header class="hero">
+ <div class="shell">
+  <nav class="nav" aria-label="Primary">
+   <a class="brand" href="index.html"><span class="brand-mark">Rè</span><span>Repère <span style="opacity:.7;font-weight:600">EvalHub</span></span></a>
+   <div class="nav-links">
+    <a href="index.html">Leaderboard</a>
+    <a href="metrics.html" aria-current="page">Metrics &amp; cost</a>
+    <a href="https://github.com/gaia-hazlab">GAIA HazLab</a>
+   </div>
+  </nav>
+  <div class="hero-inner">
+   <p class="eyebrow">Methods</p>
+   <h1>What the numbers on the board mean</h1>
+   <p>Each column on the leaderboard is a separate measurement. This page says how each one is computed, what it tells a seismologist, and what it does not.</p>
+   <div class="toc"><a href="#tasks">The tasks</a><a href="#quality">Quality</a><a href="#robust">Robustness</a><a href="#behaviour">Behaviour</a><a href="#cost">Tokens, time, cost</a><a href="#build">How a case is built</a></div>
+  </div>
+ </div>
+</header>
+
+<main class="shell">
+
+<section id="tasks">
+ <div class="section-head"><p class="eyebrow">The tasks</p><h2>Two jobs a dv/v analyst does</h2>
+  <p class="lede">Both start from the same input: daily noise cross-correlation functions from one station pair, with a known, hidden velocity change built in.</p></div>
+ <div class="grid">
+  <div class="card"><h3>dv/v series <small>the measurement</small></h3>
+   <p>Return one dv/v value per day. The agent saves the series to <code>/work/dvv.npy</code>; at least 90 % of days must have a value.</p>
+   <p class="how">Graded by the RMS misfit between the returned series and the true dv/v over the days it reported.</p></div>
+  <div class="card"><h3>Parameters <small>the processing choice</small></h3>
+   <p>Recommend the processing: filter band, coda lag window, reference, smoothing. The agent saves a <code>/work/config.json</code>.</p>
+   <p class="how">Graded by running codameter with that configuration on the hidden data and measuring the RMS misfit of what comes out. A good recipe scores well even if the agent never measured anything itself.</p></div>
+  <div class="card"><h3>With and without tools <small>two conditions</small></h3>
+   <p><b>Agent</b>: Python, bash and codameter in a sealed sandbox (no network), with a fixed budget of tool calls. <b>No tools</b>: the same model answers the parameter task from the description alone.</p>
+   <p class="how">Only the parameter task has both conditions; a dv/v series cannot be produced without computing it.</p></div>
+ </div>
+</section>
+
+<section id="quality">
+ <div class="section-head"><p class="eyebrow">Quality</p><h2>Is the answer scientifically right?</h2></div>
+ <div class="grid">
+  <div class="card"><h3>Skill score <small>0 to 1</small></h3>
+   <p>The RMS misfit to the true dv/v, rescaled so that the number means the same thing on every case.</p>
+   <div class="formula">score = (RMS_bad − RMS) / (RMS_bad − RMS_good), clipped to [0, 1]</div>
+   <div class="scale"></div><div class="scale-l"><span>0: no better than reporting "no change"</span><span>1: as good as careful processing of clean data</span></div>
+   <p class="how" style="margin-top:10px">RMS_good is the misfit of the reference processing on clean data plus the case's tolerance. RMS_bad is the larger of six times that and the misfit of a series of zeros. A missing, unreadable or too-short answer scores 0.</p></div>
+  <div class="card"><h3>Success rate <small>share of cases</small></h3>
+   <p>The share of cases where the score is 1 (to within 0.001): the answer is as good as careful processing.</p>
+   <p class="read">The mean score rewards getting close; the success rate counts only answers you would accept without redoing them.</p></div>
+  <div class="card"><h3>Textbook baseline <small>the magenta tick</small></h3>
+   <p>The score of codameter's default processing, with no judgement, on the same cases.</p>
+   <p class="read">An agent to the right of the tick adds something a default script does not. On clean public cases the tick sits near 1; on hidden variants with data problems it drops, and that gap is where an agent can earn its keep.</p></div>
+  <div class="card"><h3>Lift from tools <small>score difference</small></h3>
+   <div class="formula">lift = score(agent, parameters) − score(no tools, parameters)</div>
+   <p>How much access to Python and codameter improves the same model's processing choice.</p>
+   <p class="read">Lift measures the agent setup, not the model alone. A large lift says the model knows how to use the tools; a lift near zero says it answers the same either way.</p></div>
+  <div class="card"><h3>95 % interval <small>the grey line</small></h3>
+   <p>A bootstrap interval of the mean score, resampling <b>observations</b>: one synthetic scenario (volcano, fault, groundwater…) counts once.</p>
+   <p class="read">Several noisy variants of one scenario are not independent evidence, so they are averaged before resampling. With 3 observations per task, intervals are wide and ranks are not yet meaningful.</p></div>
+ </div>
+</section>
+
+<section id="robust">
+ <div class="section-head"><p class="eyebrow">Robustness</p><h2>Does it survive messy data?</h2>
+  <p class="lede">Hidden variants apply one data problem per case, drawn from private rules and seeds. The six squares on the board are the mean score under each.</p></div>
+ <div class="card scroll"><table>
+  <thead><tr><th>Square</th><th>What is done to the correlations</th><th>What a careful analyst does</th></tr></thead>
+  <tbody>
+   <tr><td>none</td><td>Public case as released</td><td>Standard processing</td></tr>
+   <tr><td>white noise</td><td>Broadband random noise added</td><td>Stack more, check coherence</td></tr>
+   <tr><td>colored noise</td><td>Band-limited noise, often in the band of interest</td><td>Move the filter band</td></tr>
+   <tr><td>time shift</td><td>Clock error: some days shifted in lag</td><td>Use both branches, correct symmetric shifts</td></tr>
+   <tr><td>gaps</td><td>Missing days or channels</td><td>Report NaN, do not interpolate silently</td></tr>
+   <tr><td>amplitude</td><td>Gain changes from day to day</td><td>Normalise before stretching</td></tr>
+  </tbody></table></div>
+ <p class="lede" style="margin-top:14px"><b>Worst nuisance</b> is the lowest of the six: an agent is only as trustworthy as its weakest case. Hatched squares have not been tested yet.</p>
+</section>
+
+<section id="behaviour">
+ <div class="section-head"><p class="eyebrow">Behaviour</p><h2>How the agent works, not only what it returns</h2></div>
+ <div class="grid">
+  <div class="card"><h3>Handed in an answer <small>share of cases</small></h3>
+   <p>The share of cases where a readable answer was saved. The last draft saved to file is graded; the final message is the fallback.</p>
+   <p class="read">A low value with a high score when answered means the model can do the science but runs out of budget or forgets to save.</p></div>
+  <div class="card"><h3>Repeat agreement <small>0 to 1</small></h3>
+   <p>Run each case several times. Per case, with p the share of repeats that score at least 0.9:</p>
+   <div class="formula">agreement = (2p − 1)²</div>
+   <p class="how">1 when every repeat agrees (always right or always wrong), 0 at an even split. Shown as "needs repeats" until a run uses more than one repeat.</p></div>
+  <div class="card"><h3>Tool calls <small>per case</small></h3>
+   <p>The mean number of Python or bash calls, and the share of cases that used the whole budget.</p>
+   <p class="read">Tool output is cut after 4 KB so a long printout cannot flood the model's memory; an overflow is counted as an error, scored 0.</p></div>
+ </div>
+</section>
+
+<section id="cost">
+ <div class="section-head"><p class="eyebrow">Tokens, time, cost</p><h2>What each answer costs</h2>
+  <p class="lede">A token is a word fragment, about ¾ of an English word. Tokens are counted on every response, failed ones included, because they were spent.</p></div>
+ <div class="grid">
+  <div class="card"><h3>Tokens per case <small>read + written</small></h3>
+   <p><b>Read</b> (input) tokens grow with each tool call, because the whole conversation is sent again at every step. <b>Written</b> (output) tokens are the model's own text and code.</p>
+   <p class="read">For the 4 B Qwen agent on a dv/v series case, about 221 k read and 12 k written; answering the parameter task without tools takes under 1 k. Fewer tokens for the same score means a more efficient agent.</p></div>
+  <div class="card"><h3>Time and GPU hours <small>wall clock</small></h3>
+   <p>Median wall-clock time per case, and the total GPU hours a model took for the whole run.</p>
+   <p class="how">All open models here run one at a time on a single local GPU, so their times compare fairly with each other, not with a hosted service.</p></div>
+  <div class="card"><h3>API cost <small>US dollars per case</small></h3>
+   <div class="formula">$ = read × input rate + written × output rate</div>
+   <p>Rates per million tokens come from a frozen, dated price map, so a rerun next year is priced the same way. Local models cost $0 in API fees; their cost is the GPU hours.</p>
+   <p class="how">Cached input and the Batch API (half price, results within 24 h) lower the bill; both are recorded when used.</p></div>
+ </div>
+ <div class="card scroll" style="margin-top:18px">
+  <h3 style="margin-bottom:10px">Claude API rates in the price map <small>USD per million tokens · read 2026-12-20</small></h3>
+  <table><thead><tr><th>Model</th><th>Input</th><th>Output</th><th>Cached input</th><th>Batch input / output</th></tr></thead>
+  <tbody>
+   <tr><td>Claude Haiku 5.5 (prompts ≤ 100 k)</td><td class="n">0.10</td><td class="n">0.50</td><td class="n">0.01</td><td class="n">0.05 / 0.25</td></tr>
+   <tr><td>Claude Sonnet 5.5</td><td class="n">2.00</td><td class="n">10.00</td><td class="n">0.10</td><td class="n">1.00 / 5.00</td></tr>
+   <tr><td>Claude Opus 5.5</td><td class="n">4.00</td><td class="n">20.00</td><td class="n">0.20</td><td class="n">2.00 / 10.00</td></tr>
+   <tr><td>Claude Fable 5.2</td><td class="n">8.00</td><td class="n">40.00</td><td class="n">0.20</td><td class="n">4.00 / 20.00</td></tr>
+  </tbody></table>
+  <p class="how" style="margin:10px 0 0;color:var(--stone);font-size:.88rem">Source: platform.claude.com pricing page. Marked unverified in the price map until a person checks them. At these rates, the same token count as one 4 B series case (221 k read, 12 k written) would cost about $1.13 on Opus 5.5, $0.57 on Sonnet 5.5 and $0.03 on Haiku 5.5, before caching or batch discounts. Larger models may use fewer or more tokens.</p>
+ </div>
+ <div class="callout" style="margin-top:18px">
+  <b>Subscriptions are a fixed cost, reported separately.</b> A Claude plan is a flat monthly fee, so it is not added to the per-case dollars. Pro includes no API usage. Max ($100), Ultra ($200) and Team ($20 or $100 per seat, up to $500) include that much monthly API credit once a Console organization is linked; it expires each month. The board can show the plan as an amortized overhead: (monthly fee − credit used) ÷ runs that month.
+ </div>
+</section>
+
+<section id="build">
+ <div class="section-head"><p class="eyebrow">How a case is built</p><h2>Public recipes, private tests</h2>
+  <p class="lede">What the agent is tested on is regenerated from private rules and secret seeds, so memorising the internet does not help.</p></div>
+ <div class="pipe">
+  <div class="step"><b>Public recipes</b><p>Synthetic dv/v scenarios from codameter (volcano, fault, groundwater).</p><small>Hugging Face · public</small></div>
+  <div class="step priv"><b>Private rules + seeds</b><p>Nuisance rules (noise, clock shifts, gaps, gains) and a secret master seed.</p><small>never published</small></div>
+  <div class="step priv"><b>Hidden variants</b><p>New true dv/v and one nuisance per case; truth kept on the scorer side.</p><small>Hugging Face · gated</small></div>
+  <div class="step"><b>Agent in a sandbox</b><p>Prompt + Python, bash, codameter. No network, a fixed call budget, answer saved to a file.</p><small>bubblewrap on the GPU host</small></div>
+  <div class="step"><b>Graded against truth</b><p>RMS misfit turned into 0–1, as above.</p><small>codameter scorer</small></div>
+  <div class="step"><b>Pinned row</b><p>Model revision, data revision, code commit and sandbox lock on every row.</p><small>the board</small></div>
+ </div>
+</section>
+</main>
+<footer><div class="shell">Repère EvalHub · <a href="index.html">Leaderboard</a> · <a href="https://github.com/gaia-hazlab">GAIA HazLab</a>, University of Washington</div></footer>
+</body>
+</html>

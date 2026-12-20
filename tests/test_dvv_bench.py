@@ -160,7 +160,7 @@ def test_outputs_summaries_and_plots(tmp_path):
     run = {"experiment_id": "t", "run_id": "r", "dataset": {"dataset_id": "d", "content_sha256": "0" * 64}}
     R.write_outputs(tmp_path, run, rows)
     for f in ("run.json", "results.jsonl", "results.parquet", "summary.csv", "summary_by_nuisance.csv",
-              "failures.csv", "plots/score_vs_size.png", "plots/score_by_nuisance.png"):
+              "failures.csv", "plots/score_vs_size.png", "plots/score_by_nuisance.png", "leaderboard.html"):
         assert (tmp_path / f).is_file(), f
         assert stat.S_IMODE((tmp_path / f).stat().st_mode) == 0o600
     import pandas as pd
@@ -168,3 +168,28 @@ def test_outputs_summaries_and_plots(tmp_path):
     s = pd.read_csv(tmp_path / "summary.csv")
     g4 = s[(s.model == "g4") & (s.condition == "agent")].iloc[0]
     assert g4.n_error == 1  # an error counts as an attempt that failed, not as missing
+
+
+def test_leaderboard_embeds_real_summary(tmp_path):
+    import json as _json
+
+    from repere_suites.dvv.bench.leaderboard import collect
+
+    rows = [_row("q4", "qwen", 4, "agent", "param_recommendation", "o1-a", "none", 0.8),
+            _row("q4", "qwen", 4, "no_tools", "param_recommendation", "o1-b", "none", 0.3),
+            _row("q4", "qwen", 4, "agent", "dvv_series", "o1-c", "none", 0.5)]
+    rows[0]["failure_reason"] = None
+    rows[2]["failure_reason"] = "unparseable"
+    run = {"experiment_id": "t", "run_id": "r1", "config": {"models": ["q4", "q9"], "limits": {"max_tool_calls": 20}},
+           "dataset": {"dataset_id": "d", "content_sha256": "0" * 64, "hf_repo": "org/x", "hf_revision": "a" * 40}}
+    R.write_outputs(tmp_path, run, rows)
+    d = collect(tmp_path)
+    m = d["models"][0]
+    assert m["tasks"]["agent|param_recommendation"]["mean"] == pytest.approx(0.8)
+    assert m["tasks"]["no_tools|param_recommendation"]["mean"] == pytest.approx(0.3)
+    assert m["tasks"]["agent|dvv_series"]["noans"] == pytest.approx(1.0)
+    assert d["planned"] == ["q4", "q9"] and d["done"] == ["q4"] and d["budget"] == 20
+    html = (tmp_path / "leaderboard.html").read_text()
+    assert "__LEADERBOARD_DATA__" not in html
+    blob = html.split('type="application/json">')[1].split("</script>")[0]
+    assert _json.loads(blob)["run_id"] == "r1" and "<" not in blob  # data cannot break out of its script tag

@@ -199,7 +199,8 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
     keep = ("n_rows", "n_attempted", "n_scored", "n_error", "n_observations", "n_epochs",
             "scientific_score_mean", "scientific_score_ci95_lo", "scientific_score_ci95_hi",
             "task_success_mean", "task_success_ci95_lo", "task_success_ci95_hi",
-            "wall_clock_s_median", "total_tokens_mean", "failures")
+            "wall_clock_s_median", "total_tokens_mean", "failures", "consistency_outcome",
+            "score_sd_across_epochs_mean")
     for name, group in GROUPS.items():
         agg = aggregate(rows, group=group)
         for rec in agg:
@@ -210,7 +211,10 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
             rec["tool_calls_mean"] = round(statistics.fmean(calls), 2) if calls else None
             rec["budget_exhausted_share"] = (round(statistics.fmean(bool(r.get("budget_exhausted")) for r in sel), 3)
                                              if sel else None)
-        cols = [*group, *keep, "textbook_score_mean", "tool_calls_mean", "budget_exhausted_share"]
+            # no readable answer at all (nothing saved, nothing parseable in the final message)
+            rec["no_answer_share"] = (round(statistics.fmean(
+                "unparseable" in str(r.get("failure_reason") or "") for r in sel), 3) if sel else None)
+        cols = [*group, *keep, "textbook_score_mean", "tool_calls_mean", "budget_exhausted_share", "no_answer_share"]
         pd.DataFrame([{c: a.get(c) for c in cols} for a in agg]).to_csv(run_dir / name, index=False)
     fail_cols = ["model", "condition", "task_type", "case_id", "nuisance", "epoch", "status", "failure_reason",
                  "scientific_score", "textbook_score", "n_tool_calls", "budget_exhausted", "wall_clock_s"]
@@ -220,6 +224,9 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
         from .plots import plot_run
 
         plot_run(run_dir, run, rows)
+        from .leaderboard import write_leaderboard
+
+        write_leaderboard(run_dir)
     for p in run_dir.rglob("*"):
         p.chmod(0o700 if p.is_dir() else 0o600)
 
