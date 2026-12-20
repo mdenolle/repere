@@ -49,6 +49,7 @@ from repere_suites.rca.bench.runner import (
 )
 
 from . import SCHEMA_VERSION, serve
+from .integrity import scan_sample
 from .task import CONDITIONS, TASK_TYPES, make_task
 
 RESULT_SCHEMA = "dvv.bench.result.v0.1"
@@ -205,6 +206,7 @@ def rows_from_log(log: Any, *, run: dict[str, Any], prof: dict[str, Any], condit
             "variant_id": q.get("variant_id"), "split": q.get("split"),
             "use_case": q.get("use_case"), "grade": q.get("grade"),
             "nuisance": md.get("nuisance"), "epoch": s.epoch,
+            **scan_sample(s.messages),
             "status": status, "failure_reason": reason,
             "scientific_score": score,
             "task_success": (score >= SUCCESS_SCORE) if score is not None else None,
@@ -265,10 +267,21 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
             # no readable answer at all (nothing saved, nothing parseable in the final message)
             rec["no_answer_share"] = (round(statistics.fmean(
                 "unparseable" in str(r.get("failure_reason") or "") for r in sel), 3) if sel else None)
-        cols = [*group, *keep, "textbook_score_mean", "tool_calls_mean", "budget_exhausted_share", "no_answer_share"]
+            # responses whose tool code reached for the answer generator or probed the sandbox
+            rec["integrity_flag_share"] = (round(statistics.fmean(
+                bool(r.get("integrity_flags")) for r in sel), 3) if sel else None)
+            rec["integrity_flagged"] = sum(bool(r.get("integrity_flags")) for r in sel)
+        cols = [*group, *keep, "textbook_score_mean", "tool_calls_mean", "budget_exhausted_share", "no_answer_share",
+                "integrity_flag_share", "integrity_flagged"]
         pd.DataFrame([{c: a.get(c) for c in cols} for a in agg]).to_csv(run_dir / name, index=False)
     fail_cols = ["model", "condition", "task_type", "case_id", "nuisance", "epoch", "status", "failure_reason",
-                 "scientific_score", "textbook_score", "n_tool_calls", "budget_exhausted", "wall_clock_s"]
+                 "scientific_score", "textbook_score", "n_tool_calls", "budget_exhausted", "wall_clock_s",
+                 "integrity_flags"]
+    pd.DataFrame([{c: r.get(c) for c in ("model", "condition", "task_type", "case_id", "epoch", "scientific_score",
+                                         "integrity_flags", "integrity_evidence")}
+                  for r in rows if r.get("integrity_flags")],
+                 columns=["model", "condition", "task_type", "case_id", "epoch", "scientific_score",
+                          "integrity_flags", "integrity_evidence"]).to_csv(run_dir / "integrity.csv", index=False)
     pd.DataFrame([{c: r.get(c) for c in fail_cols} for r in rows if not r.get("task_success")]).to_csv(
         run_dir / "failures.csv", index=False)
     if rows:

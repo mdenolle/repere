@@ -80,6 +80,9 @@ tr.more td{background:var(--lav);padding:18px}
 .dims .m{height:8px;border-radius:4px;background:var(--paper);margin-top:5px;overflow:hidden}.dims .m i{display:block;height:100%;background:var(--peri)}
 .costrow{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:.86rem;color:var(--stone)}
 .costrow b{color:var(--ink);font-weight:600}
+.flag{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 9px;border-radius:999px;background:#fbe9f1;color:var(--c5);font:600 .74rem Inter,sans-serif;vertical-align:middle}
+.flags{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:.84rem;color:var(--stone)}
+.flags b{color:var(--c5)}.flags code{font-size:.78rem;color:var(--ink);overflow-wrap:anywhere}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 18px;font-size:.84rem;color:var(--stone)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .scroll{overflow-x:auto}
@@ -205,6 +208,8 @@ const lift=x=>{const a=T(x,PAR),b=T(x,NOT);return a&&b&&a.mean!=null&&b.mean!=nu
 const nuv=x=>NU.map(n=>x.nu[n]??null);
 const rob=x=>{const v=nuv(x).filter(v=>v!=null);return v.length?Math.min(...v):null;};
 const tok=x=>avg(pick(x).map(t=>t.tok));
+const nflag=x=>Object.values(x.tasks).reduce((s,t)=>s+(t.flag||0),0);
+const KIND={answer_generator:"reached for the answer generator",sandbox_probe:"probed the sandbox"};
 const heat=v=>`color-mix(in oklab, var(--purple) ${Math.round(12+v*88)}%, var(--lav-2))`;
 const pct=v=>(Math.max(0,Math.min(1,v))*100).toFixed(1)+"%";
 const kt=v=>v==null?"–":v>=1e6?(v/1e6).toFixed(1)+" M":v>=1e3?Math.round(v/1e3)+" k":Math.round(v)+"";
@@ -221,7 +226,7 @@ function board(){
     <div class="sval"><b>${v.toFixed(2)}</b><span>${l!=null?`${l.toFixed(2)} to ${h.toFixed(2)}`:""}</span></div>`;
   const main=`<tr class="row${i==0&&v!=null&&sort!="tok"?" top":""}" data-m="${esc(x.id)}" tabindex="0" aria-expanded="${open==x.id}">
    <td class="rank">${i+1}</td>
-   <td class="who"><b>${esc(x.m)}</b><span><i class="dot" style="background:${fc(x.f)}"></i>${esc(x.f)} · ${x.b==null?"hosted, billed per token":x.b+" B"}</span></td>
+   <td class="who"><b>${esc(x.m)}${nflag(x)?`<span class="flag" title="Tool code reached for the code that made the test, or probed the sandbox. Scores are not changed; open the row for the evidence.">⚑ ${nflag(x)}</span>`:""}</b><span><i class="dot" style="background:${fc(x.f)}"></i>${esc(x.f)} · ${x.b==null?"hosted, billed per token":x.b+" B"}</span></td>
    <td class="skill">${sk}</td>
    <td class="lift">${L==null?`<b class="na">–</b>`:`<b class="${L<0?"neg":""}">${L>=0?"+":"−"}${Math.abs(L).toFixed(2)}</b>`}<div class="note">vs no tools</div></td>
    <td><div class="strip" title="${esc(NU.map((n,j)=>NUL[n]+": "+(nuv(x)[j]==null?"not tested":nuv(x)[j].toFixed(2))).join(" · "))}">${nuv(x).map(v=>v==null?`<i class="nt"></i>`:`<i style="background:${heat(v)}"></i>`).join("")}</div><div class="note">${rob(x)==null?"–":"worst "+rob(x).toFixed(2)}</div></td>
@@ -237,6 +242,7 @@ function board(){
   return main+`<tr class="more"><td colspan="7"><div class="dims">${dims.map(([k,d,why])=>`<div><div class="t">${k}<b>${d==null?(why||"–"):d.toFixed(2)}</b></div><div class="m"><i style="width:${d==null?0:pct(d)}"></i></div></div>`).join("")}</div>
    <div class="costrow"><span>Read per case <b>${kt(avg(P.map(t=>t.tin)))}</b> tokens</span><span>Written per case <b>${kt(avg(P.map(t=>t.tout)))}</b> tokens</span>
    <span>GPU time, whole model (all tasks) <b>${(sum(all.map(t=>t.gpu_h))??0).toFixed(2)} h</b></span><span>API cost <b>${usd(cu)}</b> <span class="note">(${esc(x.cost_basis||"")})</span></span></div>
+   ${(x.flags||[]).length?`<div class="flags"><b>⚑ Integrity flags</b> (score unchanged; see <a href="metrics.html#integrity" style="color:var(--purple)">why</a>)${x.flags.map(f=>`<div style="margin-top:6px">${esc(f.case)} · ${esc(f.cond.replace("_"," "))} · ${esc(f.kind.split(";").map(k=>KIND[k]||k).join(", "))} · scored ${f.score==null?"–":f.score.toFixed(2)}<br><code>${esc(f.ev)}</code></div>`).join("")}</div>`:""}
    <p class="note" style="margin:10px 0 0">${nobs} observation${nobs==1?"":"s"} per task · ${errs} harness or model error${errs==1?"":"s"} counted as 0</p></td></tr>`;
  }).join("");
 }
@@ -261,7 +267,8 @@ function header(){
  document.getElementById("kpis").innerHTML=[[`${done} / ${plan}`,"models scored"],[D.n_obs,"observations per task"],[tested,"nuisance types tested"],[gpu==null?"–":gpu.toFixed(1)+" h","GPU time so far"]]
   .map(([a,b])=>`<div><b>${esc(a)}</b>${esc(b)}</div>`).join("");
  const w=[];if(D.n_obs<10)w.push(`Early: ${D.n_obs} case${D.n_obs==1?"":"s"} per task, so intervals are wide and ranks are not yet meaningful.`);
- if(D.ids&&D.ids.length&&tested<=1)w.push("Public base cases only; hidden variants come next.");
+ if(D.ids&&D.ids.length&&tested<=1)w.push("Public base cases only: their answers can be regenerated from codameter, so treat these as practice scores. Hidden variants come next.");
+ const nf=D.models.reduce((s,x)=>s+nflag(x),0);if(nf)w.push(`⚑ ${nf} response${nf==1?"":"s"} reached for the answer generator or probed the sandbox; marked on the board.`);
  document.getElementById("warn").innerHTML=w.map(t=>`<div class="warn">${esc(t)}</div>`).join(" ");
  const ds=D.dataset||{};
  document.getElementById("prov").innerHTML=[["Dataset",ds.repo?`${ds.repo} @ ${String(ds.revision).slice(0,12)}`:`${ds.id} (sha256 ${String(ds.sha256).slice(0,12)})`],

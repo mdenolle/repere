@@ -132,12 +132,18 @@ def collect(run_dir: Path) -> dict[str, Any]:
             "out": _num(r.get("budget_exhausted_share")), "noans": na,
             "rel": _num(r.get("consistency_outcome")), "nobs": int(_num(r["n_observations"]) or 0),
             "nep": int(_num(r["n_epochs"]) or 0), "nerr": int(_num(r["n_error"]) or 0),
-            "tok": _num(r.get("total_tokens_mean")), "wall": _num(r.get("wall_clock_s_median"))}
+            "tok": _num(r.get("total_tokens_mean")), "wall": _num(r.get("wall_clock_s_median")),
+            "flag": int(_num(r.get("integrity_flagged")) or 0)}
         u = usage.get((r["model"], r["condition"], r["task_type"]), {})
         usd, basis = _api_usd(r["model"], u.get("tin"), u.get("tout"))
         m["tasks"][key].update({"tin": u.get("tin"), "tout": u.get("tout"), "gpu_h": u.get("gpu_h"),
                                 "usd": usd})
         m["cost_basis"] = basis
+    for r in _read(run_dir / "integrity.csv"):
+        if r["model"] in models:
+            models[r["model"]].setdefault("flags", []).append(
+                {"case": r["case_id"], "cond": r["condition"], "kind": r["integrity_flags"],
+                 "score": _num(r.get("scientific_score")), "ev": r["integrity_evidence"][:240]})
     nu_acc: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for r in by_nu:
         if r["condition"] == "agent" and r["model"] in models and _num(r["scientific_score_mean"]) is not None:
