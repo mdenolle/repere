@@ -22,7 +22,7 @@ evidence excerpt lets a person check each one.
     pixi run -e rca python -m repere_suites.dvv.bench.integrity <run_dir>
 
 rescans the Inspect logs of a finished run and rewrites its results, summaries
-and leaderboard with the flags.
+and leaderboard with the flags (and refreshed token counts, cache tokens included).
 """
 from __future__ import annotations
 
@@ -85,6 +85,8 @@ def rescan_run(run_dir: Path) -> int:
     """Add flags to an existing run from its Inspect logs; rewrite outputs. Returns rows flagged."""
     from inspect_ai.log import read_eval_log
 
+    from repere_suites.rca.bench.runner import _usage_totals
+
     from .run import write_outputs
 
     run_dir = Path(run_dir)
@@ -98,7 +100,9 @@ def rescan_run(run_dir: Path) -> int:
         task_cond = "no_tools" if log.eval.task.endswith("no_tools") else "agent"
         for s in log.samples or []:
             cond = (s.metadata or {}).get("condition") or task_cond
-            found[(log.eval.model, str(s.id), cond, int(s.epoch))] = scan_sample(s.messages)
+            # also refresh token usage (older rows lacked the cache-token fields)
+            found[(log.eval.model, str(s.id), cond, int(s.epoch))] = {
+                **scan_sample(s.messages), **_usage_totals(s.model_usage)}
     flagged = 0
     for r in rows:
         # Inspect names the model "<provider>/.../<hf id>"; rows keep the hf id (or provider id)

@@ -376,7 +376,10 @@ def make_task(cfg: ExperimentConfig, cond: Condition, dataset: RCADataset, quest
 
 
 def _usage_totals(model_usage: dict[str, Any] | None) -> dict[str, int]:
-    tot = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "reasoning_tokens": 0}
+    # cache reads/writes are separate from input_tokens in Inspect's usage (Anthropic counts
+    # cached prompt text there), so they must be kept to price a run correctly
+    tot = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "reasoning_tokens": 0,
+           "input_tokens_cache_read": 0, "input_tokens_cache_write": 0}
     for u in (model_usage or {}).values():
         d = u.model_dump() if hasattr(u, "model_dump") else dict(u)
         for key in tot:

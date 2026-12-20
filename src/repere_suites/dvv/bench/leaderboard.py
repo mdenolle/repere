@@ -67,13 +67,16 @@ def _usage_from_results(run_dir: Path) -> dict[tuple[str, str, str], dict[str, f
         for line in p.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             a = acc[(r["model"], r["condition"], r["task_type"])]
-            for k in ("input_tokens", "output_tokens", "wall_clock_s"):
+            for k in ("input_tokens", "output_tokens", "wall_clock_s", "input_tokens_cache_read",
+                      "input_tokens_cache_write"):
                 v = _num(r.get(k))
                 if v is not None:
                     a[k].append(v)
     out: dict[tuple[str, str, str], dict[str, float]] = {}
     for key, a in acc.items():
+        cr, cw = a["input_tokens_cache_read"], a["input_tokens_cache_write"]
         out[key] = {
+            "cread": sum(cr) / len(cr) if cr else 0.0, "cwrite": sum(cw) / len(cw) if cw else 0.0,
             "tin": sum(a["input_tokens"]) / len(a["input_tokens"]) if a["input_tokens"] else None,
             "tout": sum(a["output_tokens"]) / len(a["output_tokens"]) if a["output_tokens"] else None,
             "gpu_h": sum(a["wall_clock_s"]) / 3600 if a["wall_clock_s"] else None,
@@ -81,7 +84,8 @@ def _usage_from_results(run_dir: Path) -> dict[tuple[str, str, str], dict[str, f
     return out
 
 
-def _api_usd(model_id: str, tin: float | None, tout: float | None) -> tuple[float | None, str]:
+def _api_usd(model_id: str, tin: float | None, tout: float | None, cread: float = 0.0,
+             cwrite: float = 0.0) -> tuple[float | None, str]:
     """Marginal API dollars per response from the frozen price map. Local vLLM models cost 0 by convention."""
     try:
         from repere_suites.rca.cost import load_price_map
@@ -94,7 +98,9 @@ def _api_usd(model_id: str, tin: float | None, tout: float | None) -> tuple[floa
         return 0.0, f"local GPU (price map {pm.version})"
     if tin is None or tout is None or card.input is None or card.output is None:
         return None, f"{card.card_id}: rate missing"
-    usd = (tin * card.input + tout * card.output) / 1e6
+    # cache tokens at their own rates; without one, priced as input (prices.yaml rule)
+    usd = (tin * card.input + tout * card.output + cread * (card.cache_read if card.cache_read is not None
+           else card.input) + cwrite * (card.cache_write if card.cache_write is not None else card.input)) / 1e6
     return usd, f"{card.card_id}{'' if card.verified else ' (rate unverified)'}, price map {pm.version}"
 
 
@@ -135,8 +141,11 @@ def collect(run_dir: Path) -> dict[str, Any]:
             "tok": _num(r.get("total_tokens_mean")), "wall": _num(r.get("wall_clock_s_median")),
             "flag": int(_num(r.get("integrity_flagged")) or 0)}
         u = usage.get((r["model"], r["condition"], r["task_type"]), {})
-        usd, basis = _api_usd(r["model"], u.get("tin"), u.get("tout"))
-        m["tasks"][key].update({"tin": u.get("tin"), "tout": u.get("tout"), "gpu_h": u.get("gpu_h"),
+        usd, basis = _api_usd(r["model"], u.get("tin"), u.get("tout"), u.get("cread") or 0.0,
+                              u.get("cwrite") or 0.0)
+        # "read" tokens = everything the model was sent, cached or not
+        tin = None if u.get("tin") is None else u["tin"] + (u.get("cread") or 0) + (u.get("cwrite") or 0)
+        m["tasks"][key].update({"tin": tin, "tout": u.get("tout"), "cread": u.get("cread"), "gpu_h": u.get("gpu_h"),
                                 "usd": usd})
         m["cost_basis"] = basis
     for r in _read(run_dir / "integrity.csv"):
@@ -169,8 +178,29 @@ def collect(run_dir: Path) -> dict[str, Any]:
     }
 
 
-def write_leaderboard(run_dir: Path, out: Path | None = None) -> Path:
-    data = collect(run_dir)
+def collect_many(run_dirs: list[Path]) -> dict[str, Any]:
+    """One board from several runs of the same experiment and dataset (e.g. open models + Claude)."""
+    parts = [collect(d) for d in run_dirs]
+    base = dict(parts[0])
+    for p in parts[1:]:
+        if (p["dataset"].get("revision"), p["dataset"].get("sha256")) != (
+                base["dataset"].get("revision"), base["dataset"].get("sha256")):
+            raise ValueError(f"run {p['run_id']} used a different dataset; boards must not mix them")
+        seen = {m["id"] for m in base["models"]}
+        base["models"] = base["models"] + [m for m in p["models"] if m["id"] not in seen]
+        base["planned"] = base["planned"] + [m for m in p["planned"] if m not in base["planned"]]
+        base["done"] = base["done"] + [m for m in p["done"] if m not in base["done"]]
+        base["skipped"] = {**base["skipped"], **p["skipped"]}
+        base["n_obs"] = max(base["n_obs"], p["n_obs"])
+        base["completed_at"] = base["completed_at"] and p["completed_at"]
+    base["run_id"] = " + ".join(str(p["run_id"]) for p in parts)
+    return base
+
+
+def write_leaderboard(run_dir: Path | list[Path], out: Path | None = None) -> Path:
+    dirs = [Path(d) for d in run_dir] if isinstance(run_dir, list) else [Path(run_dir)]
+    data = collect_many(dirs)
+    run_dir = dirs[0]
     payload = json.dumps(data, default=str).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     html = TEMPLATE.read_text(encoding="utf-8").replace("__LEADERBOARD_DATA__", payload)
     out = Path(out) if out else Path(run_dir) / "leaderboard.html"
@@ -185,10 +215,10 @@ def write_leaderboard(run_dir: Path, out: Path | None = None) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run_dir", type=Path)
+    ap.add_argument("run_dir", type=Path, nargs="+", help="one run, or several runs of the same experiment")
     ap.add_argument("--out", type=Path, default=None, help="default: <run_dir>/leaderboard.html")
     a = ap.parse_args(argv)
-    print(write_leaderboard(a.run_dir, a.out))
+    print(write_leaderboard(a.run_dir if len(a.run_dir) > 1 else a.run_dir[0], a.out))
     return 0
 
 
