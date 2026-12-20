@@ -468,6 +468,9 @@ def build() -> nbformat.NotebookNode:
         "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
         "language_info": {"name": "python", "version": "3.10"},
     }
+    # Deterministic cell ids, so rebuilding does not change the committed file.
+    for i, cell in enumerate(nb.cells):
+        cell["id"] = f"rca-pilot-{i:02d}"
     nbformat.validate(nb)
     return nb
 
@@ -486,6 +489,7 @@ def execute(nb: nbformat.NotebookNode, out: Path | None) -> None:
     if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
         nbformat.write(run_nb, out)
+        os.chmod(out, 0o600)  # holds prompts, responses and reference values
         print(f"Wrote executed copy to {out} (contains run data; do not commit)")
 
 
