@@ -28,8 +28,8 @@ models: [qwen3.5-4b, qwen3.5-9b, qwen3.5-27b, qwen3.6-27b,
 
 conditions: [agent, no_tools]
 tasks: [dvv_series, param_recommendation]
-epochs: 1
+epochs: 3          # repeat each case 3 times (default): run-to-run spread and repeat agreement
 max_samples: 4
 
 limits: {max_tool_calls: 20, tool_timeout_s: 180, time_limit_s: 1800}
-generation: {temperature: 0.0, seed: 1234, max_tokens: 4096, max_tool_output: 4096}
+generation: {temperature: 0.7, seed: null, max_tokens: 4096, max_tool_output: 4096}

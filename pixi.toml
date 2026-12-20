@@ -81,6 +81,7 @@ dvv-build-dev = "python -m repere_suites.dvv.bench.build --partition dev"
 dvv-models = "python -m repere_suites.dvv.bench.serve list"
 dvv-pilot = "python -m repere_suites.dvv.bench.run config/dvv/agent_pilot.yaml"
 dvv-test = "pytest tests/test_dvv_bench.py tests/test_seismic_transforms.py tests/test_bwrap_sandbox.py -q"
+dvv-queue = "python -m repere_suites.dvv.bench.queue"
 
 # The agent's sandbox environment: ONLY what an agent may use inside the
 # bubblewrap sandbox (repere.bwrap_sandbox). Kept separate from the harness so

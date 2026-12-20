@@ -236,3 +236,29 @@ def test_integrity_scan_flags_shortcuts_and_spares_normal_code():
     ]
     for code in normal:
         assert scan_code(code) == {}, code
+
+
+def test_queue_add_order_and_paid_guard(tmp_path, monkeypatch):
+    from repere_suites.dvv.bench import queue as Q
+
+    monkeypatch.setenv("REPERE_EVAL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    with pytest.raises(SystemExit, match="paid"):
+        Q.add("config/dvv/base_cases.yaml", ["claude-haiku-5-5"])
+    with pytest.raises(SystemExit, match="separate"):
+        Q.add("config/dvv/base_cases.yaml", ["claude-haiku-5-5", "qwen3.5-4b"], paid=True)
+    j1 = Q.add("config/dvv/base_cases.yaml", ["qwen3.5-4b"])
+    j2 = Q.add("config/dvv/base_cases.yaml", ["claude-haiku-5-5"], paid=True, epochs=2)
+    assert (j1["lane"], j1["epochs"], j2["lane"], j2["epochs"]) == ("gpu", 3, "api", 2)
+    ran = []
+    monkeypatch.setattr(Q, "_run", lambda job: (ran.append(job["id"]), (0, "/x/run"))[1])
+    monkeypatch.setattr(Q, "_outside_runs", lambda: [])
+    Q.worker("api", once=True)
+    Q.worker("gpu", once=True)
+    assert ran == [j2["id"], j1["id"]]
+    assert "done" in Q.status() and "pending" not in Q.status()
+    j3 = Q.add("config/dvv/base_cases.yaml", ["qwen3.5-9b"])
+    assert "cancelled" in Q.cancel(j3["id"])
+    monkeypatch.delenv("HF_HOME")
+    with pytest.raises(SystemExit, match="HF_HOME"):
+        Q.add("config/dvv/base_cases.yaml", ["qwen3.5-4b"])

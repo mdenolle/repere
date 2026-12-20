@@ -31,7 +31,7 @@ models:
 conditions: [agent, no_tools]
 tasks: [dvv_series, param_recommendation]   # no_tools has no series version
 
-epochs: 1          # repeat each case this many times (>1 measures run-to-run spread)
+epochs: 3          # repeat each case 3 times (default): run-to-run spread and repeat agreement
 max_samples: 4     # cases in flight at once against the one served model
 
 limits:
@@ -40,7 +40,7 @@ limits:
   time_limit_s: 1800    # per case, wall clock
 
 generation:
-  temperature: 0.0
-  seed: 1234
+  temperature: 0.7     # sampled, so the 3 repeats differ (temperature 0 + fixed seed = identical repeats)
+  seed: null
   max_tokens: 4096      # per model turn
   max_tool_output: 4096 # bytes of each tool result the model sees (longer output is cut)

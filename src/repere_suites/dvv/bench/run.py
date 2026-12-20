@@ -69,11 +69,13 @@ def _now() -> str:
 DEFAULTS: dict[str, Any] = {
     "conditions": ["agent"],
     "tasks": ["dvv_series", "param_recommendation"],
-    "epochs": 1,
+    # Each case is repeated 3 times by default, sampled (temperature 0.7, no fixed seed):
+    # at temperature 0 with a fixed seed every repeat would be identical and measure nothing.
+    "epochs": 3,
     "limits": {"max_tool_calls": 20, "tool_timeout_s": 180, "time_limit_s": 1800},
     # max_tool_output: bytes of each tool result shown to the model (longer output is cut);
     # keeps 20 calls inside a 32k-token context for every model.
-    "generation": {"temperature": 0.0, "seed": 1234, "max_tokens": 4096, "max_tool_output": 4096},
+    "generation": {"temperature": 0.7, "seed": None, "max_tokens": 4096, "max_tool_output": 4096},
     "max_samples": 4,
     "ids": None,
 }
@@ -471,10 +473,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--models", nargs="+", help="run only these models (names in open_models.yaml or api_models.yaml)")
     ap.add_argument("--limit", type=int, help="first N cases of each task only (a quick check)")
     ap.add_argument("--keep-server", action="store_true", help="leave the last model's server running")
+    ap.add_argument("--epochs", type=int, help="repeats of each case (overrides the experiment file)")
     ap.add_argument("--allow-paid", action="store_true",
                     help="allow hosted models from api_models.yaml, which are billed per token")
     a = ap.parse_args(argv)
-    run_experiment(load_config(a.config), models=a.models, limit=a.limit, keep_server=a.keep_server,
+    cfg = load_config(a.config)
+    if a.epochs:
+        cfg["epochs"] = a.epochs
+    run_experiment(cfg, models=a.models, limit=a.limit, keep_server=a.keep_server,
                    allow_paid=a.allow_paid)
     return 0
 
