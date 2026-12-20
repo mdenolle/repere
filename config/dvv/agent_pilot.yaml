@@ -7,13 +7,12 @@
 experiment_id: dvv-agent-pilot-v0.1
 
 dataset:
-  # Built with: python -m repere_suites.dvv.bench.build --partition dev
-  source: local
-  path: ${REPERE_EVAL_DATA_DIR}/datasets/dvv_agent_dev
-  # Or a pinned Hugging Face copy (full 40-character commit, never a branch name):
-  # source: hf
-  # repo: gaia-hazlab/repere-dvv-agent-dev
-  # revision: <40-hex commit>
+  # The public dev set on Hugging Face, pinned to the exact upload (never a branch name).
+  # It is downloaded once to $REPERE_EVAL_DATA_DIR/hf/ and every file is checked against its SHA-256.
+  source: hf
+  repo: gaia-hazlab/repere-dvv-agent-dev
+  revision: 2296979d01e78380516af56260d4bc6128dae01b
+  # Local copy instead: {source: local, path: ${REPERE_EVAL_DATA_DIR}/datasets/dvv_agent_dev}
 
 # Names from config/models/open_models.yaml, run in this order (small to large per family).
 models:
