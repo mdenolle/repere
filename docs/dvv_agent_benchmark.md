@@ -32,11 +32,9 @@ Requirements: Linux, `bwrap` (bubblewrap, `/usr/bin/bwrap`) and `prlimit`
 enable them by default.
 
 **codameter version.** Both environments install codameter from a fixed commit
-(`pixi.toml`). The commit is on branch `fix/eval-robustness`, which carries the
-scoring fixes this benchmark needs. Until that branch is pushed, the pin points
-at a local clone (`file:///home/mdenolle/codameter`). After pushing, change the
-URL to `https://github.com/Denolle-Lab/codameter.git`, keep the same `rev`, and
-run `pixi install` again.
+(`pixi.toml`): `4d9c019` on branch `fix/eval-robustness` of
+Denolle-Lab/codameter. That branch carries the scoring fixes this benchmark
+needs. Once it is merged, move the pin to the release that contains it.
 
 ## 1. Models
 
