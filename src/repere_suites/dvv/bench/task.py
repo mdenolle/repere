@@ -49,6 +49,7 @@ from .prompts import no_tools_instructions, tools_instructions
 CONDITIONS = ("no_tools", "agent")
 TASK_TYPES = ("param_recommendation", "dvv_series")
 ANSWER_FILE = "/work/dvv.npy"
+CONFIG_FILE = "/work/config.json"
 
 SYSTEM = ("You are an experienced seismologist who processes ambient-noise data. Work carefully, "
           "check your intermediate results, and report only what the data support.")
@@ -75,18 +76,21 @@ def budgeted(t: Tool, name: str, max_calls: int) -> Tool:
 
 
 @tool
-def answer_file_check() -> Tool:
-    async def execute() -> str:
-        """Check that /work/dvv.npy exists and report its length and number of NaN values.
+def answer_file_check(task_type: str = "dvv_series") -> Tool:
+    if task_type == "dvv_series":
+        code = ("import numpy as np; a=np.load('/work/dvv.npy'); "
+                "print(a.shape, a.dtype, 'NaN:', int(np.isnan(a).sum()))")
+        doc = "Check that /work/dvv.npy exists and report its length and number of NaN values."
+    else:
+        code = ("import json; c=json.load(open('/work/config.json')); "
+                "print('valid JSON; keys:', sorted(c) if isinstance(c, dict) else type(c).__name__)")
+        doc = "Check that /work/config.json exists, is valid JSON, and list its keys."
 
-        Returns:
-          A one-line report.
-        """
-        r = await sandbox().exec(["python", "-c",
-                                  "import numpy as np; a=np.load('/work/dvv.npy'); "
-                                  "print(a.shape, a.dtype, 'NaN:', int(np.isnan(a).sum()))"])
+    async def execute() -> str:
+        r = await sandbox().exec(["python", "-c", code])
         return (r.stdout or r.stderr).strip()
 
+    execute.__doc__ = doc + "\n\n        Returns:\n          A one-line report.\n        "
     return execute
 
 
@@ -115,7 +119,7 @@ def samples(dataset: ds.RCADataset, *, condition: str, task_type: str, max_calls
             summary = ds.render_asset(host, asset["path"], "npz").text
             text += no_tools_instructions(task_type) + "\n\n" + summary
         out.append(Sample(id=q["id"], input=text, files=files,
-                          metadata={"task_type": task_type, "variant_id": q["variant_id"],
+                          metadata={"task_type": task_type, "condition": condition, "variant_id": q["variant_id"],
                                     "parent_id": q["parent_id"], "observation_id": q["observation_id"],
                                     "use_case": q["use_case"], "grade": q["grade"],
                                     "asset_host_path": str(host)}))
@@ -147,8 +151,18 @@ def dvv_scorer(dataset_dir: str):
         if md["task_type"] == "param_recommendation":
             obs = _npz(Path(md["asset_host_path"]))
             obs["fs"] = float(obs["fs"])
-            res = fm.score_config_on_data(text, obs, truth["truth"], th, a["use_case"])
-            answer = json.dumps(res.get("config"))
+            # The agent hands in /work/config.json (its last saved draft); the final message is the fallback.
+            source, given = "message", text
+            if state.metadata.get("condition") == "agent":
+                try:
+                    raw = await sandbox().read_file(CONFIG_FILE, text=True)
+                    json.loads(raw)
+                    source, given = "file", raw
+                except Exception:  # noqa: BLE001 - no or unreadable file: grade the message
+                    pass
+            res = fm.score_config_on_data(given, obs, truth["truth"], th, a["use_case"])
+            res["answer_source"] = source
+            answer = f"{source}: {json.dumps(res.get('config'))}"
         else:
             series = None
             try:
@@ -194,8 +208,7 @@ def make_task(dataset_dir: str, *, condition: str = "agent", task_type: str = "d
                     scorer=dvv_scorer(str(dataset_dir)), name=f"dvv_{task_type}_{condition}")
     tools = [budgeted(python(timeout=tool_timeout_s), "python", max_tool_calls),
              budgeted(bash(timeout=tool_timeout_s), "bash", max_tool_calls)]
-    if task_type == "dvv_series":
-        tools.append(answer_file_check())
+    tools.append(answer_file_check(task_type))
     agent = react(name="seismologist", prompt=SYSTEM, tools=tools,
                   submit=AgentSubmit(name="submit", description="Hand in your final answer."))
     return Task(dataset=data, solver=agent, scorer=dvv_scorer(str(dataset_dir)),

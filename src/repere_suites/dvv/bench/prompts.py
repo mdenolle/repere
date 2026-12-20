@@ -77,7 +77,9 @@ def tools_instructions(task_type: str, data_file: str, n_days: int, max_calls: i
         "calls, the last saved file is your answer. Finish by calling `submit` with one sentence "
         "describing your method."
         if task_type == "dvv_series" else
-        "When you are confident, call `submit` with the JSON configuration only.")
+        "Save your configuration as a JSON object in `/work/config.json`. Save a first version "
+        "EARLY and overwrite it as you improve it: if you run out of tool calls, the last saved "
+        "file is your answer. Finish by calling `submit` with the same JSON configuration.")
     return (
         "You work in a Linux workspace at /work with Python 3.12 and numpy, scipy, pandas, "
         "matplotlib (files only, no display), xarray, ObsPy and codameter (a dv/v toolbox). "

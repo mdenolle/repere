@@ -114,8 +114,9 @@ run:
 * `python(code)` runs a Python script in `/work` and returns what it prints;
 * `bash(cmd)` runs a shell command.
 
-For the series task there is also `answer_file_check()`, which reports whether
-`/work/dvv.npy` exists and has the right length.
+There is also `answer_file_check()`, which reports whether the answer file exists
+and is readable (`/work/dvv.npy` for the series task, `/work/config.json` for the
+parameter task).
 
 **Budget.** Each case allows a fixed number of tool calls (20 by default). Once
 the budget is spent, every further call returns *"Tool budget used up: hand in
@@ -124,12 +125,22 @@ and a wall-clock limit per case (30 min). The budget makes models comparable (a
 model that explores forever is not rewarded for it) and keeps the experiment's
 cost predictable.
 
-**Handing in.** The series answer is a file, `/work/dvv.npy`: one value per day,
-NaN for days without an estimate. The model is told to save a first estimate
-early and overwrite it as it improves. This rule came from the first trial run:
-a model used its whole budget exploring and never saved anything. With the rule,
-a model that runs out of calls is graded on its last saved estimate, just as a
-student who runs out of time hands in their last draft.
+**Handing in.** Both tasks are handed in as a file:
+- the series answer is `/work/dvv.npy`, one value per day, NaN for days without
+  an estimate;
+- the parameter answer is `/work/config.json`.
+
+The model is told to save a first version early and overwrite it as it improves.
+A model that runs out of calls is then graded on its last saved file, just as a
+student who runs out of time hands in their last draft. The final message is
+graded only if there is no readable file, and every result records which of the
+two was graded.
+
+This rule came from trial runs. In the first, a model used its whole series
+budget exploring and never saved anything. Later, in the public-case sweep, the
+4 B model kept calling tools after its budget ran out and never wrote its
+parameter answer. Without the file rule, those runs measured how well the model
+followed the stopping instruction, not its processing judgment.
 
 **Reference card.** The question ends with a short card listing codameter's main
 functions and their exact signatures (`run_pipeline(ccfs, t, fs, cfg, eps_max)`,

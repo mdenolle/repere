@@ -99,6 +99,8 @@ def test_samples_agent_vs_no_tools(dev):
     agent = samples(d, condition="agent", task_type="dvv_series", max_calls=7)
     assert agent and all(s.files and list(s.files) == ["observed.npz"] for s in agent)
     assert all("7" in s.input and "/work/dvv.npy" in s.input and "run_pipeline" in s.input for s in agent)
+    pa = samples(d, condition="agent", task_type="param_recommendation", max_calls=7)
+    assert pa and all("/work/config.json" in s.input and s.metadata["condition"] == "agent" for s in pa)
     nt = samples(d, condition="no_tools", task_type="param_recommendation", max_calls=7)
     assert nt and all(s.files is None and "observed.npz" in s.input for s in nt)
     for s in agent + nt:
