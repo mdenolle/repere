@@ -120,6 +120,7 @@ where = ["src"]
     "seeds/*/_selftest/*/*.md",
     "data/public/*",
     "data/public/cassettes/README.md",
+    "bench/templates/validate.py",
 ]
 
 [tool.pytest.ini_options]

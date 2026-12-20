@@ -28,9 +28,49 @@ matplotlib = ">=3.8"
 numpy = ">=1.26"
 scikit-image = ">=0.22"
 
+# Repère-RCA evaluation host (docs/rca_gpu_setup.md): Inspect AI, the RCA
+# validator, the OpenAI-compatible client Inspect uses for vLLM, Hugging Face
+# Hub for the gated benchmark, and the scientific stack for assets and plots.
+# Model serving (vLLM) is NOT here: it runs as a separate process from its own
+# CUDA environment, and Repère talks to it over HTTP.
+[feature.rca]
+platforms = ["linux-64", "osx-arm64"]
+
+[feature.rca.dependencies]
+# inspect_ai caps fsspec; pin the conda side so the PyPI solve agrees.
+fsspec = ">=2023.1,<=2026.6.0"
+# s3fs (via inspect_ai) -> aiobotocore needs python-dateutil<3.
+python-dateutil = ">=2.8,<3"
+numpy = ">=1.26"
+scipy = ">=1.11"
+pandas = ">=2.1"
+pyarrow = ">=15"
+jsonschema = ">=4.20"
+huggingface_hub = ">=0.24"
+pypdf = ">=4"
+pillow = ">=10"
+jupyterlab = ">=4"
+ipykernel = ">=6"
+nbformat = ">=5"
+nbclient = ">=0.10"
+
+[feature.rca.pypi-dependencies]
+inspect_ai = ">=0.3.140"
+openai = ">=1.60"
+
+[feature.rca.tasks]
+rca-test = "pytest tests/test_rca_*.py -q"
+rca-probe = "python -m repere_suites.rca.bench.probe"
+rca-connectivity = "python -m repere_suites.rca.bench.probe --connectivity"
+rca-fixture = "python -m repere_suites.rca.bench.fixture --out ${REPERE_EVAL_DATA_DIR:-data/private}/datasets/rca_dev_fixture --overwrite"
+rca-pilot = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml"
+rca-pilot-offline = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml --model mockllm --epochs 1 --conditions E0,E1,E2,E3,E4,E5 --output-dir ${REPERE_EVAL_DATA_DIR:-data/private}/runs-offline"
+rca-mock-atlas = "python -m repere_suites.rca.bench.mock_services --port 18001"
+
 [environments]
 default = { features = ["dev"], solve-group = "default" }
 full = { features = ["dev", "geo", "plot"], solve-group = "default" }
+rca = { features = ["dev", "geo", "plot", "rca"], solve-group = "rca" }
 
 [tasks]
 test = "pytest"

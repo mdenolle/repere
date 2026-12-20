@@ -1,0 +1,65 @@
+# Repère-RCA endpoints. No addresses or secrets here: each entry names the
+# environment variables that hold them (see .env.example at the repo root).
+# Loaded by repere_suites.rca.bench.endpoints.load_endpoints().
+#
+# kind:
+#   openai_compatible  an OpenAI-style /v1 API (vLLM, Ollama, LiteLLM relay)
+#   atlas_graphrag     the Atlas Graph-RAG API (coszo-hub/Atlas src/graphrag_runtime;
+#                      X-API-Key auth; routes /health, /v1/search, /v1/context,
+#                      /v1/neighbors, /v1/chunks (expert evidence by id, at most 12 per request))
+#
+# Recorded in run.json: an endpoint's base_url without userinfo, query or
+# fragment (endpoints.public_url); never an API key.
+#   inspect_provider   any Inspect model string (e.g. anthropic/<id>); used later
+#   mock               in-process synthetic stand-ins, labelled as such in results
+
+schema: rca.endpoints.v0.1
+
+endpoints:
+  local:
+    kind: openai_compatible
+    base_url_env: LOCAL_MODEL_BASE_URL
+    base_url_default: http://127.0.0.1:8010/v1
+    model_id_env: LOCAL_MODEL_ID
+    model_id_default: Qwen/Qwen3.6-27B
+    revision_env: LOCAL_MODEL_REVISION
+    revision_default: 1cda14dd71a3f47115850eb790f416f165da1cb5
+    api_key_env: LOCAL_MODEL_API_KEY      # optional; vLLM accepts any key when started without one
+    inspect_service: local
+    gpus_env: LOCAL_MODEL_GPUS
+    gpus_default: "3"
+    notes: vLLM on this machine (Machine 2), bf16, loopback only; scripts/rca_serve_vllm.sh
+
+  remote_gemma:
+    kind: openai_compatible
+    base_url_env: REMOTE_GEMMA_BASE_URL   # e.g. http://<machine-1>:<port>/v1 over SSH tunnel or VPN
+    model_id_env: REMOTE_GEMMA_MODEL_ID
+    api_key_env: REMOTE_GEMMA_API_KEY
+    revision_env: REMOTE_GEMMA_REVISION
+    inspect_service: remote_gemma
+    notes: Gemma served on Machine 1; must expose an OpenAI-compatible /v1 with tools
+
+  atlas:
+    kind: atlas_graphrag
+    base_url_env: ATLAS_API_URL           # e.g. http://127.0.0.1:18000 via an SSH tunnel to Machine 1
+    api_key_env: ATLAS_API_KEY
+    auth_header: X-API-Key
+    health_path: /health
+    notes: >-
+      Atlas Graph-RAG API; corpus/graph version from ATLAS_BUILD_ID (else /health).
+      ATLAS_EXPERT_COLLECTION (optional) is the collection of bare expert evidence ids.
+      Preflighted (GET /health, one authenticated search) before every run.
+
+  # Commercial providers are configured but never called by the pilot.
+  # Paid runs require allow_paid: true in the experiment config (there is no
+  # command-line flag), set deliberately.
+  anthropic:
+    kind: inspect_provider
+    model_id_env: ANTHROPIC_EVAL_MODEL
+    api_key_env: ANTHROPIC_API_KEY
+    paid: true
+  openai:
+    kind: inspect_provider
+    model_id_env: OPENAI_EVAL_MODEL
+    api_key_env: OPENAI_API_KEY
+    paid: true
