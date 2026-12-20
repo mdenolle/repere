@@ -53,10 +53,17 @@ jupyterlab = ">=4"
 ipykernel = ">=6"
 nbformat = ">=5"
 nbclient = ">=0.10"
+# codameter (dv/v backend) runtime + its own test suite.
+xarray = ">=2023.6"
+pyyaml = ">=6"
+hypothesis = ">=6.80"
+emcee = ">=3.1"
 
 [feature.rca.pypi-dependencies]
 inspect_ai = ">=0.3.140"
 openai = ">=1.60"
+# Same immutable pin as requirements-dvv.txt (v0.3.0); bump both together.
+codameter = { git = "https://github.com/Denolle-Lab/codameter.git", rev = "9c3259b982ad79b35fb5e85cc8fb0952dc09244a" }
 
 [feature.rca.tasks]
 rca-test = "pytest tests/test_rca_*.py -q"
