@@ -25,7 +25,8 @@ from pathlib import Path, PurePosixPath
 FORBIDDEN = {"answer", "answers", "reference", "reference_answer", "gold", "gold_evidence_ids",
              "expert_evidence_ids", "tolerance", "should_abstain"}
 KINDS = {".jsonl": "jsonl", ".csv": "csv", ".mseed": "mseed", ".miniseed": "mseed", ".ms": "mseed",
-         ".xml": "stationxml", ".png": "png", ".txt": "text", ".md": "text", ".pdf": "pdf"}
+         ".xml": "stationxml", ".png": "png", ".txt": "text", ".md": "text", ".pdf": "pdf",
+         ".npz": "npz"}
 AREAS = ("inputs", "atlas", "scorer")
 ROOT_FILES = ("validate.py",)
 UNMANIFESTED = {"FRESH_SEED"}

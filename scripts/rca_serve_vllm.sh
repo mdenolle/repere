@@ -15,7 +15,12 @@
 #   LOCAL_MODEL_HOST        [127.0.0.1]  never 0.0.0.0 without an API key and a firewall
 #   LOCAL_MODEL_MAX_LEN     [32768]
 #   LOCAL_MODEL_GPU_UTIL    [0.90]
-#   LOCAL_MODEL_TOOL_PARSER [qwen3_coder] LOCAL_MODEL_REASONING_PARSER [qwen3]
+#   LOCAL_MODEL_TOOL_PARSER [qwen3_coder] LOCAL_MODEL_REASONING_PARSER [qwen3]; set the
+#                           reasoning parser to "none" for models without a thinking mode
+#   LOCAL_MODEL_IMAGES      [4]          images per prompt; 0 for text-only models
+#   LOCAL_MODEL_EXTRA_ARGS  []           extra vLLM flags, space-separated
+# Per-model values live in config/models/open_models.yaml; `python -m
+# repere_suites.dvv.bench.serve <name> start` exports them and calls this script.
 #   LOCAL_MODEL_API_KEY     optional; when set vLLM requires it as a Bearer token
 #   VLLM_PIXI_MANIFEST      pixi.toml of the environment that has vLLM
 #                           [~/metascience-and-AI/pixi.toml, env "gpu": vLLM 0.35.0, torch 2.14.0+cu130 (reports CUDA 13.0)]
@@ -40,7 +45,9 @@ set -euo pipefail
 : "${LOCAL_MODEL_MAX_LEN:=32768}"
 : "${LOCAL_MODEL_GPU_UTIL:=0.90}"
 : "${LOCAL_MODEL_TOOL_PARSER:=qwen3_coder}"
-: "${LOCAL_MODEL_REASONING_PARSER:=qwen3}"
+: "${LOCAL_MODEL_REASONING_PARSER=qwen3}"
+: "${LOCAL_MODEL_IMAGES:=4}"
+: "${LOCAL_MODEL_EXTRA_ARGS:=}"
 : "${VLLM_PIXI_MANIFEST:=$HOME/metascience-and-AI/pixi.toml}"
 : "${VLLM_PIXI_ENV:=gpu}"
 : "${HF_HOME:=/fd3/hf_cache}"
@@ -93,9 +100,12 @@ cmd=(pixi run --manifest-path "$VLLM_PIXI_MANIFEST" -e "$VLLM_PIXI_ENV"
   --gpu-memory-utilization "$LOCAL_MODEL_GPU_UTIL"
   --generation-config vllm
   --enable-auto-tool-choice --tool-call-parser "$LOCAL_MODEL_TOOL_PARSER"
-  --reasoning-parser "$LOCAL_MODEL_REASONING_PARSER"
-  --limit-mm-per-prompt '{"image": 4, "video": 0}'
 )
+[[ -n "$LOCAL_MODEL_REASONING_PARSER" && "$LOCAL_MODEL_REASONING_PARSER" != none ]] && \
+  cmd+=(--reasoning-parser "$LOCAL_MODEL_REASONING_PARSER")
+(( LOCAL_MODEL_IMAGES > 0 )) && cmd+=(--limit-mm-per-prompt "{\"image\": $LOCAL_MODEL_IMAGES, \"video\": 0}")
+# shellcheck disable=SC2206  # word splitting intended
+[[ -n "$LOCAL_MODEL_EXTRA_ARGS" ]] && cmd+=($LOCAL_MODEL_EXTRA_ARGS)
 (( tp > 1 )) && cmd+=(--disable-custom-all-reduce)
 
 # API key goes through the environment, never on the command line (ps shows argv).

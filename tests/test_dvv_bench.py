@@ -1,0 +1,168 @@
+"""The dv/v agent benchmark: dataset build, leakage guards, prompts, runner bookkeeping, model profiles."""
+from __future__ import annotations
+
+import json
+import re
+import stat
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("codameter.frugalmind")
+
+from repere_suites.dvv.bench import build as B  # noqa: E402
+from repere_suites.dvv.bench import run as R  # noqa: E402
+from repere_suites.dvv.bench import serve as S  # noqa: E402
+from repere_suites.rca.bench import dataset as ds  # noqa: E402
+
+PARENT = "easy-volcano-01"
+
+
+@pytest.fixture(scope="module")
+def dev(tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("dvv_dev")
+    B.build_dataset(out, partition="dev", n_variants=2, parents=[PARENT], overwrite=True)
+    return out
+
+
+def test_dev_build_validates_and_has_expected_cases(dev):
+    assert ds.validate_dataset(dev) == []
+    qs = ds.read_jsonl(dev / "inputs" / "questions.jsonl")
+    # base case (public data) + 2 variants (none, white_noise), each as a param and a series question
+    assert len(qs) == 6
+    assert {q["task_type"] for q in qs} == {"param_recommendation", "dvv_series"}
+    assert sum(q["variant_id"] == f"{PARENT}-base" for q in qs) == 2
+    assert all(q["observation_id"] == PARENT for q in qs)  # variants of one recipe are ONE observation
+
+
+def test_inputs_carry_no_truth(dev):
+    """The agent sees inputs/ only: no true dv/v, no recipe, no seed, no scoring thresholds."""
+    forbidden_keys = {"truth", "truth_other", "amp", "seed", "recipe", "rms_ceiling", "rms_bad"}
+    for f in (dev / "inputs").rglob("*.npz"):
+        with np.load(f, allow_pickle=False) as z:
+            assert not forbidden_keys & set(z.files), f
+            assert {"ccfs", "t", "days", "fs"} <= set(z.files)
+    for q in ds.read_jsonl(dev / "inputs" / "questions.jsonl"):
+        text = json.dumps(q)
+        for k in ("truth", "rms_ceiling", "rms_bad", "naive_rms", '"recipe"'):
+            assert k not in text, (q["id"], k)
+    ans = ds.read_jsonl(dev / "scorer" / "answers.jsonl")
+    assert all((dev / a["truth_file"]).is_file() and a["truth_file"].startswith("scorer/") for a in ans)
+
+
+def test_thresholds_are_ordered_and_textbook_is_recorded(dev):
+    for a in ds.read_jsonl(dev / "scorer" / "answers.jsonl"):
+        sc = a["scoring"]
+        assert 0 < sc["rms_ceiling"] < sc["rms_bad"]
+        assert a["transform"]["name"] in B.NUISANCES
+        assert "naive_rms" in a
+
+
+def test_build_is_deterministic(dev, tmp_path):
+    again = tmp_path / "again"
+    B.build_dataset(again, partition="dev", n_variants=2, parents=[PARENT])
+    a = ds.read_jsonl(dev / "inputs" / "questions.jsonl")
+    b = ds.read_jsonl(again / "inputs" / "questions.jsonl")
+    assert [q["id"] for q in a] == [q["id"] for q in b]
+    assert [q["assets"][0]["sha256"] for q in a] == [q["assets"][0]["sha256"] for q in b]
+
+
+def test_frozen_needs_a_secret(tmp_path):
+    with pytest.raises((ValueError, RuntimeError)):
+        B.build_dataset(tmp_path / "nosecret", partition="frozen", n_variants=1, parents=[PARENT])
+
+
+def test_frozen_build(tmp_path):
+    secret = 2**63 + 12345
+    out = tmp_path / "frozen"
+    B.build_dataset(out, partition="frozen", n_variants=1, parents=[PARENT], tasks=("series",), secret=secret)
+    assert ds.validate_dataset(out) == []
+    blob = "".join(p.read_text(errors="ignore") for p in out.rglob("*") if p.suffix in (".json", ".jsonl", ".md"))
+    assert str(secret) not in blob and hex(secret)[2:] not in blob
+    qs = ds.read_jsonl(out / "inputs" / "questions.jsonl")
+    assert all(q["split"] == "test" for q in qs) and not any(q["variant_id"].endswith("-base") for q in qs)
+    # private files are owner-only
+    for p in out.rglob("*"):
+        if p.is_file():
+            assert stat.S_IMODE(p.stat().st_mode) & 0o077 == 0, p
+    # a different secret gives different cases
+    other = tmp_path / "other"
+    B.build_dataset(other, partition="frozen", n_variants=1, parents=[PARENT], tasks=("series",), secret=secret + 1)
+    assert ds.read_jsonl(other / "inputs" / "questions.jsonl")[0]["id"] != qs[0]["id"]
+
+
+def test_samples_agent_vs_no_tools(dev):
+    from repere_suites.dvv.bench.task import samples
+
+    d = ds.load_local(dev)
+    agent = samples(d, condition="agent", task_type="dvv_series", max_calls=7)
+    assert agent and all(s.files and list(s.files) == ["observed.npz"] for s in agent)
+    assert all("7" in s.input and "/work/dvv.npy" in s.input and "run_pipeline" in s.input for s in agent)
+    nt = samples(d, condition="no_tools", task_type="param_recommendation", max_calls=7)
+    assert nt and all(s.files is None and "observed.npz" in s.input for s in nt)
+    for s in agent + nt:
+        assert "scorer" not in s.input and "truth" not in s.input.lower()
+
+
+def test_scorer_functions_reward_truth_and_reject_garbage(dev):
+    from codameter import frugalmind as fm
+
+    a = ds.read_jsonl(dev / "scorer" / "answers.jsonl")
+    a = next(x for x in a if x["scoring"]["kind"] == "series")
+    with np.load(dev / a["truth_file"]) as z:
+        truth, days = z["truth"], z["days"]
+    th = {"rms_ceiling": a["scoring"]["rms_ceiling"], "rms_bad": a["scoring"]["rms_bad"]}
+    good = fm.score_series_on_data(truth.copy(), truth, days, th, min_coverage=a["scoring"]["min_coverage"])
+    assert good["score"] == pytest.approx(1.0)
+    bad = fm.score_series_on_data(np.zeros(3), truth, days, th, min_coverage=a["scoring"]["min_coverage"])
+    assert bad["score"] == 0.0 and bad["reason"]
+
+
+def test_pairs_and_config_validation(tmp_path):
+    cfg = {"conditions": ["agent", "no_tools"], "tasks": ["dvv_series", "param_recommendation"]}
+    assert ("no_tools", "dvv_series") not in R.pairs(cfg)
+    assert len(R.pairs(cfg)) == 3
+    p = tmp_path / "x.yaml"
+    p.write_text("conditions: [telepathy]\nmodels: [qwen3.5-4b]\ndataset: {path: /nope}\n")
+    with pytest.raises(ValueError):
+        R.load_config(p)
+
+
+def test_model_profiles_are_complete():
+    profs = S.load_profiles()
+    assert {"qwen", "gemma", "olmo"} <= {p["family"] for p in profs.values()}
+    for name, p in profs.items():
+        for k in ("hf_id", "revision", "family", "size_b", "tool_parser", "port", "gpus", "max_model_len"):
+            assert p.get(k) not in (None, ""), (name, k)
+        assert re.fullmatch(r"[0-9a-f]{40}", str(p["revision"])), name  # a full commit, never a branch name
+        assert S.base_url(p).startswith("http://127.0.0.1:")  # localhost only
+
+
+def _row(model, fam, size, cond, task, case, nuis, score, status="scored"):
+    return {"model": model, "family": fam, "size_b": size, "condition": cond, "task_type": task,
+            "case_id": case, "observation_id": case.split("-")[0], "nuisance": nuis, "epoch": 1,
+            "status": status, "scientific_score": score if status == "scored" else None,
+            "task_success": (score or 0) >= R.SUCCESS_SCORE, "textbook_score": 0.8,
+            "n_tool_calls": 5, "budget_exhausted": False, "wall_clock_s": 10.0, "total_tokens": 1000,
+            "failure_reason": None if status == "scored" else "error: x"}
+
+
+def test_outputs_summaries_and_plots(tmp_path):
+    rows = []
+    for m, fam, size in (("q4", "qwen", 4), ("q27", "qwen", 27), ("g4", "gemma", 4)):
+        for i, n in enumerate(("none", "white_noise", "time_shift")):
+            rows.append(_row(m, fam, size, "agent", "dvv_series", f"o{i}-a", n, 0.5 + 0.1 * i))
+            rows.append(_row(m, fam, size, "no_tools", "param_recommendation", f"o{i}-b", n, 0.3))
+    rows.append(_row("g4", "gemma", 4, "agent", "dvv_series", "o9-a", "none", None, status="error"))
+    run = {"experiment_id": "t", "run_id": "r", "dataset": {"dataset_id": "d", "content_sha256": "0" * 64}}
+    R.write_outputs(tmp_path, run, rows)
+    for f in ("run.json", "results.jsonl", "results.parquet", "summary.csv", "summary_by_nuisance.csv",
+              "failures.csv", "plots/score_vs_size.png", "plots/score_by_nuisance.png"):
+        assert (tmp_path / f).is_file(), f
+        assert stat.S_IMODE((tmp_path / f).stat().st_mode) == 0o600
+    import pandas as pd
+
+    s = pd.read_csv(tmp_path / "summary.csv")
+    g4 = s[(s.model == "g4") & (s.condition == "agent")].iloc[0]
+    assert g4.n_error == 1  # an error counts as an attempt that failed, not as missing

@@ -62,8 +62,10 @@ emcee = ">=3.1"
 [feature.rca.pypi-dependencies]
 inspect_ai = ">=0.3.140"
 openai = ">=1.60"
-# Same immutable pin as requirements-dvv.txt (v0.3.0); bump both together.
-codameter = { git = "https://github.com/Denolle-Lab/codameter.git", rev = "9c3259b982ad79b35fb5e85cc8fb0952dc09244a" }
+# codameter fix/eval-robustness (window clipping, explained scores, save_observed), pinned
+# by commit. LOCAL until that branch is pushed: then switch the URL to
+# https://github.com/Denolle-Lab/codameter.git and keep the same rev.
+codameter = { git = "file:///home/mdenolle/codameter", rev = "4d9c019ac871202a37daa8a4e7f9c92860563350" }
 
 [feature.rca.tasks]
 rca-test = "pytest tests/test_rca_*.py -q"
@@ -73,11 +75,40 @@ rca-fixture = "python -m repere_suites.rca.bench.fixture --overwrite"
 rca-pilot = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml"
 rca-pilot-offline = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml --model mockllm --epochs 1 --conditions E0,E1,E2,E3,E4,E5"
 rca-mock-atlas = "python -m repere_suites.rca.bench.mock_services --port 18001"
+dvv-sandbox-check = "python -m repere.bwrap_sandbox --self-test"
+dvv-build-dev = "python -m repere_suites.dvv.bench.build --partition dev"
+dvv-models = "python -m repere_suites.dvv.bench.serve list"
+dvv-pilot = "python -m repere_suites.dvv.bench.run config/dvv/agent_pilot.yaml"
+dvv-test = "pytest tests/test_dvv_bench.py tests/test_seismic_transforms.py tests/test_bwrap_sandbox.py -q"
+
+# The agent's sandbox environment: ONLY what an agent may use inside the
+# bubblewrap sandbox (repere.bwrap_sandbox). Kept separate from the harness so
+# the list of available tools is explicit and small.
+[feature.sandbox]
+platforms = ["linux-64"]
+
+[feature.sandbox.dependencies]
+python = "3.12.*"
+numpy = ">=1.26"
+scipy = ">=1.11"
+pandas = ">=2.1"
+pyarrow = ">=15"
+matplotlib-base = ">=3.8"
+xarray = ">=2023.6"
+pyyaml = ">=6"
+obspy = ">=1.4"
+
+[feature.sandbox.pypi-dependencies]
+# codameter fix/eval-robustness (window clipping, explained scores, save_observed), pinned
+# by commit. LOCAL until that branch is pushed: then switch the URL to
+# https://github.com/Denolle-Lab/codameter.git and keep the same rev.
+codameter = { git = "file:///home/mdenolle/codameter", rev = "4d9c019ac871202a37daa8a4e7f9c92860563350" }
 
 [environments]
 default = { features = ["dev"], solve-group = "default" }
 full = { features = ["dev", "geo", "plot"], solve-group = "default" }
 rca = { features = ["dev", "geo", "plot", "rca"], solve-group = "rca" }
+agent = { features = ["sandbox"], no-default-feature = true, solve-group = "agent" }
 
 [tasks]
 test = "pytest"

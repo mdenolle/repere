@@ -50,6 +50,8 @@ ASSET_KINDS = {
     "png": {".png"},
     "text": {".txt", ".md"},
     "pdf": {".pdf"},
+    # numpy arrays (e.g. daily cross-correlation functions); loaded without pickle
+    "npz": {".npz"},
 }
 IMAGE_KINDS = {"png"}
 
@@ -551,6 +553,11 @@ def load_asset(path: Path, kind: str | None = None) -> Any:
         from pypdf import PdfReader
 
         return "\n".join((page.extract_text() or "") for page in PdfReader(str(path)).pages)
+    if kind == "npz":
+        import numpy as np
+
+        with np.load(path, allow_pickle=False) as z:
+            return {k: z[k] for k in z.files}
     raise DatasetError(f"unsupported asset kind {kind!r} for {path}")
 
 
@@ -592,6 +599,20 @@ def render_asset(path: Path, rel: str, kind: str | None = None, *, max_chars: in
         text = Path(path).read_text(encoding="utf-8")
     elif kind == "jsonl":
         text = Path(path).read_text(encoding="utf-8")
+    elif kind == "npz":
+        # What `numpy.load` would show: array names, shapes, types, value ranges.
+        import numpy as np
+
+        lines = [f"numpy archive {Path(rel).name} with {len(obj)} array(s):"]
+        for k, v in obj.items():
+            if v.dtype.kind in "fiu" and v.size:
+                finite = v[np.isfinite(v)] if v.dtype.kind == "f" else v
+                rng = (f", min {finite.min():.4g}, max {finite.max():.4g}" if finite.size else ", all NaN")
+                nan = f", {int(v.size - finite.size)} NaN" if v.dtype.kind == "f" else ""
+                lines.append(f"  {k}: shape {v.shape}, {v.dtype}{rng}{nan}")
+            else:
+                lines.append(f"  {k}: shape {v.shape}, {v.dtype}, value {v.tolist() if v.size < 8 else '...'}")
+        text = "\n".join(lines)
     else:
         text = str(obj)
     note = None

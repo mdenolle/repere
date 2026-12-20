@@ -1,0 +1,46 @@
+# dv/v agent benchmark — pilot experiment (development data only).
+#
+# Every model is served in turn on the evaluation GPU (one at a time), and each
+# answers every case under each condition. Read docs/dvv_agent_benchmark.md first.
+#
+#   pixi run -e rca python -m repere_suites.dvv.bench.run config/dvv/agent_pilot.yaml
+experiment_id: dvv-agent-pilot-v0.1
+
+dataset:
+  # Built with: python -m repere_suites.dvv.bench.build --partition dev
+  source: local
+  path: ${REPERE_EVAL_DATA_DIR}/datasets/dvv_agent_dev
+  # Or a pinned Hugging Face copy (full 40-character commit, never a branch name):
+  # source: hf
+  # repo: gaia-hazlab/repere-dvv-agent-dev
+  # revision: <40-hex commit>
+
+# Names from config/models/open_models.yaml, run in this order (small to large per family).
+models:
+  - qwen3.5-4b
+  - qwen3.5-9b
+  - qwen3.5-27b
+  - qwen3.6-27b
+  - gemma4-e4b
+  - gemma4-12b
+  - gemma4-31b
+  - olmo3-7b
+  - olmo3.1-32b
+
+# agent:    the model works in the sandbox with python and bash (codameter installed)
+# no_tools: the model only reads the question and a summary of the data file
+conditions: [agent, no_tools]
+tasks: [dvv_series, param_recommendation]   # no_tools has no series version
+
+epochs: 1          # repeat each case this many times (>1 measures run-to-run spread)
+max_samples: 4     # cases in flight at once against the one served model
+
+limits:
+  max_tool_calls: 20    # python + bash calls per case
+  tool_timeout_s: 180   # per call
+  time_limit_s: 1800    # per case, wall clock
+
+generation:
+  temperature: 0.0
+  seed: 1234
+  max_tokens: 4096      # per model turn
