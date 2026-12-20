@@ -11,7 +11,7 @@ dataset:
   # It is downloaded once to $REPERE_EVAL_DATA_DIR/hf/ and every file is checked against its SHA-256.
   source: hf
   repo: gaia-hazlab/repere-dvv-agent-dev
-  revision: 2296979d01e78380516af56260d4bc6128dae01b
+  revision: 7867008a5aabff5bd336a5e6307e8dc5cc143722
   # Local copy instead: {source: local, path: ${REPERE_EVAL_DATA_DIR}/datasets/dvv_agent_dev}
 
 ids:
