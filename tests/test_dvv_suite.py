@@ -31,7 +31,9 @@ def test_each_suite_yields_items_and_rows():
 
 
 def test_param_scorer_rewards_a_sound_config():
-    from codameter import golden
+    from repere_suites.dvv._testbench import golden as _g
+
+    golden = _g()
     from codameter import use_cases as uc
 
     # split="all" so a stray REPERE_DVV_SPLIT can't filter the target case out and
@@ -96,7 +98,9 @@ def test_export_suite_writes_jsonl(tmp_path):
     lines = jsonl.read_text().strip().splitlines()
     # One row per golden case (30 in the graded benchmark). Read the count
     # from codameter so a future change to the corpus does not break this.
-    from codameter import golden
+    from repere_suites.dvv._testbench import golden as _g
+
+    golden = _g()
 
     assert len(lines) == len(golden.CASES)
     row = json.loads(lines[0])

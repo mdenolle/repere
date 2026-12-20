@@ -71,3 +71,14 @@ def test_api_keys_never_reach_the_sandbox(monkeypatch):
         assert "sk-test" not in res.stdout and "hf-test" not in res.stdout
     finally:
         sb.directory.cleanup()
+
+
+@needs
+def test_benchmark_answers_are_not_importable_in_the_sandbox():
+    # The private testbench (golden cases, true answers, scorer) is harness-side only.
+    sb = BwrapSandboxEnvironment(BwrapConfig())
+    try:
+        res = asyncio.run(sb.exec(["python", "-c", "import codameter_testbench"], timeout=60))
+        assert not res.success and "ModuleNotFoundError" in res.stderr
+    finally:
+        sb.directory.cleanup()

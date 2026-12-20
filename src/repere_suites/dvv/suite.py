@@ -60,7 +60,9 @@ def _cfm():
     """
     use_hidden_golden_if_present()
     try:
-        from codameter import frugalmind as cfm
+        from ._testbench import frugalmind
+
+        cfm = frugalmind()
     except ImportError as exc:  # pragma: no cover - exercised only without codameter
         raise ImportError(
             "the dv/v suite needs codameter; install it with "

@@ -423,7 +423,9 @@ def test_dvv_same_seed_same_variants_other_seed_differs(dvv_build):
 
 def test_dvv_variants_change_the_named_fields(dvv_build):
     gen, pub, variants, _ = dvv_build
-    import codameter.golden as golden
+    from repere_suites.dvv._testbench import golden as _g
+
+    golden = _g()
 
     by_id = {c["id"]: c for c in pub}
     for v in variants:
@@ -442,7 +444,9 @@ def test_dvv_gold_matches_codameter_reference(dvv_build, monkeypatch):
     """Point codameter at the written directory; its own oracle agrees."""
     import importlib
 
-    import codameter.golden as golden
+    from repere_suites.dvv._testbench import golden as _g
+
+    golden = _g()
 
     gen, pub, variants, files = dvv_build
     monkeypatch.setenv("CODAMETER_GOLDEN_DIR", str(files[0].parent))
@@ -453,7 +457,9 @@ def test_dvv_gold_matches_codameter_reference(dvv_build, monkeypatch):
             got = g.compute_metrics(v.record["id"])
             assert got["rms"] == pytest.approx(v.gold["expected"]["rms"], rel=1e-9)
             assert g.expected_metrics(v.record["id"])["rms"] == pytest.approx(got["rms"])
-        import codameter.frugalmind as fm
+        from repere_suites.dvv._testbench import frugalmind as _fm
+
+        fm = _fm()
 
         fm = importlib.reload(fm)
         rows = fm.build_rows("dvv_series", split="test", visibility="private")

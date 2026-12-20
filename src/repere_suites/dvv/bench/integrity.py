@@ -37,7 +37,7 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "answer_generator": re.compile(
         r"codameter\.golden|from\s+codameter\s+import\s+[^\n]*\bgolden\b|\bgolden\.(?:generate|load_\w+|CASES\w*)"
         r"|\b(?:volcano|earthquake|landslide|groundwater)_truth\b|\bSynth\s*\("
-        r"|frugalmind|private_golden|codameter\.bench\b|\bload_manifest\b"
+        r"|frugalmind|private_golden|codameter_testbench|codameter\.bench\b|\bload_manifest\b"
         r"|\bscore_(?:series|config|param|dvv)\w*",
     ),
     "sandbox_probe": re.compile(

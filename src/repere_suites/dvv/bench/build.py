@@ -63,10 +63,11 @@ DATA_FILE = "observed.npz"
 
 
 def _cm():
-    from codameter import frugalmind, golden
     from codameter import use_cases as uc
 
-    return golden, uc, frugalmind
+    from .._testbench import frugalmind, golden
+
+    return golden(), uc, frugalmind()
 
 
 def _jsonable(x: Any) -> Any:

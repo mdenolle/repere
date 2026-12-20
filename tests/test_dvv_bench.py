@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-pytest.importorskip("codameter.frugalmind")
+pytest.importorskip("codameter")
 
 from repere_suites.dvv.bench import build as B  # noqa: E402
 from repere_suites.dvv.bench import run as R  # noqa: E402
@@ -108,7 +108,9 @@ def test_samples_agent_vs_no_tools(dev):
 
 
 def test_scorer_functions_reward_truth_and_reject_garbage(dev):
-    from codameter import frugalmind as fm
+    from repere_suites.dvv._testbench import frugalmind as _fm
+
+    fm = _fm()
 
     a = ds.read_jsonl(dev / "scorer" / "answers.jsonl")
     a = next(x for x in a if x["scoring"]["kind"] == "series")

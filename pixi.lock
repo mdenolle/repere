@@ -1089,6 +1089,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
       - pypi: git+https://github.com/Denolle-Lab/codameter.git?rev=4d9c019ac871202a37daa8a4e7f9c92860563350#4d9c019ac871202a37daa8a4e7f9c92860563350
+      - pypi: git+ssh://git@github.com/Denolle-Lab/codameter-testbench.git?rev=91ce9fd650b1a049642fa0697f748cd5cd96b489#91ce9fd650b1a049642fa0697f748cd5cd96b489
       - pypi: https://files.pythonhosted.org/packages/0a/ed/c06f339b74642c632787d73ca519197ecb51883040d6c5ab239c2b57522d/mmh3-5.3.2-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/ec/e1db9922bceb168197a558a2b8c03a7963f1afe93517ddd3cf99f202f996/jsonref-1.1.0-py3-none-any.whl
@@ -1422,6 +1423,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.6.0-hc9dc16f_0.conda
       - pypi: ./
       - pypi: git+https://github.com/Denolle-Lab/codameter.git?rev=4d9c019ac871202a37daa8a4e7f9c92860563350#4d9c019ac871202a37daa8a4e7f9c92860563350
+      - pypi: git+ssh://git@github.com/Denolle-Lab/codameter-testbench.git?rev=91ce9fd650b1a049642fa0697f748cd5cd96b489#91ce9fd650b1a049642fa0697f748cd5cd96b489
       - pypi: https://files.pythonhosted.org/packages/00/a8/a4db191ab78cacb6da8c66d9183e023b10a33ccc5bbb2a78f7508b9a23a7/ijson-3.6.0-cp315-cp315-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/ec/e1db9922bceb168197a558a2b8c03a7963f1afe93517ddd3cf99f202f996/jsonref-1.1.0-py3-none-any.whl
@@ -15281,6 +15283,16 @@ packages:
   - emcee>=3.1 ; extra == 'mcmc'
   - hypothesis>=6.80 ; extra == 'test'
   - pytest-cov>=4.1 ; extra == 'test'
+  - pytest>=7.4 ; extra == 'test'
+  requires_python: '>=3.10'
+- pypi: git+ssh://git@github.com/Denolle-Lab/codameter-testbench.git?rev=91ce9fd650b1a049642fa0697f748cd5cd96b489#91ce9fd650b1a049642fa0697f748cd5cd96b489
+  name: codameter-testbench
+  version: 0.1.0
+  requires_dist:
+  - codameter>=0.3.0
+  - numpy>=1.24
+  - boto3>=1.28 ; extra == 'aws'
+  - matplotlib>=3.7 ; extra == 'plot'
   - pytest>=7.4 ; extra == 'test'
   requires_python: '>=3.10'
 - pypi: https://files.pythonhosted.org/packages/00/a8/a4db191ab78cacb6da8c66d9183e023b10a33ccc5bbb2a78f7508b9a23a7/ijson-3.6.0-cp315-cp315-macosx_11_0_arm64.whl

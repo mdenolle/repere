@@ -140,7 +140,9 @@ def dvv_scorer(dataset_dir: str):
     answers = dataset.reference_answers()
 
     async def score(state: TaskState, target: Target) -> Score:
-        from codameter import frugalmind as fm
+        from .._testbench import frugalmind
+
+        fm = frugalmind()
 
         md = state.metadata
         a = answers[state.sample_id]
