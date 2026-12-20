@@ -402,7 +402,7 @@ pixi run -e rca rca-probe
 # 7. Synthetic pilot (5 SYNTHETIC cases x E0, E1, E4 x 3 epochs = 45 responses)
 pixi run -e rca rca-pilot
 # or without a GPU or server (mock model, all six conditions; writes to
-# data/private/runs-offline in the repository, not to $REPERE_EVAL_DATA_DIR):
+# $REPERE_EVAL_DATA_DIR/runs-offline, default <repo>/data/private/runs-offline):
 pixi run -e rca rca-pilot-offline
 
 # 8. Free the GPU when done

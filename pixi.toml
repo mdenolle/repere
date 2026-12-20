@@ -62,9 +62,9 @@ openai = ">=1.60"
 rca-test = "pytest tests/test_rca_*.py -q"
 rca-probe = "python -m repere_suites.rca.bench.probe"
 rca-connectivity = "python -m repere_suites.rca.bench.probe --connectivity"
-rca-fixture = "python -m repere_suites.rca.bench.fixture --out ${REPERE_EVAL_DATA_DIR:-data/private}/datasets/rca_dev_fixture --overwrite"
+rca-fixture = "python -m repere_suites.rca.bench.fixture --overwrite"
 rca-pilot = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml"
-rca-pilot-offline = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml --model mockllm --epochs 1 --conditions E0,E1,E2,E3,E4,E5 --output-dir ${REPERE_EVAL_DATA_DIR:-data/private}/runs-offline"
+rca-pilot-offline = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml --model mockllm --epochs 1 --conditions E0,E1,E2,E3,E4,E5"
 rca-mock-atlas = "python -m repere_suites.rca.bench.mock_services --port 18001"
 
 [environments]

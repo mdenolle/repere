@@ -525,7 +525,7 @@ matplotlib, huggingface_hub, jsonschema, pypdf).
 |---|---|---|
 | Unit tests | `pixi run -e rca rca-test` | nothing external |
 | Build the dev fixture | `pixi run -e rca rca-fixture` | nothing external (the pilot also builds it if absent) |
-| Offline harness check | `pixi run -e rca rca-pilot-offline` | nothing external: Inspect `mockllm`, all six conditions, 1 epoch, output to `${REPERE_EVAL_DATA_DIR:-data/private}/runs-offline`. The pilot config sets `model.vision: true`, so the calibration image is passed to `mockllm` (which ignores it); scores are meaningless by design |
+| Offline harness check | `pixi run -e rca rca-pilot-offline` | nothing external: Inspect `mockllm`, all six conditions, 1 epoch, output to `$REPERE_EVAL_DATA_DIR/runs-offline` (default `<repo>/data/private/runs-offline`; the runner sets this for `--model mockllm` when no `--output-dir` is given, because the pixi task shell does not expand `${VAR:-default}`). The pilot config sets `model.vision: true`, so the calibration image is passed to `mockllm` (which ignores it); scores are meaningless by design |
 | Start the local model | `scripts/rca_serve_vllm.sh` | a GPU; vLLM is taken from an existing environment on the host, not from the `rca` env |
 | Probe the endpoint | `pixi run -e rca rca-probe` (`rca-connectivity` for reachability of every endpoint) | the endpoint; report to `$REPERE_EVAL_DATA_DIR/probes/` |
 | Pilot | `pixi run -e rca rca-pilot` | the local endpoint running and serving the configured model id; the runner stops with a message otherwise |

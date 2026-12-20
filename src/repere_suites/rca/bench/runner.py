@@ -823,8 +823,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--conditions", default=None, help="comma-separated, e.g. E0,E1,E4")
     ap.add_argument("--ids", default=None, help="comma-separated case ids")
     ap.add_argument("--max-connections", type=int, default=None)
-    ap.add_argument("--output-dir", default=None)
+    ap.add_argument("--output-dir", default=None,
+                    help="default: config output_dir, else $REPERE_EVAL_DATA_DIR/runs (runs-offline for mockllm)")
     a = ap.parse_args(argv)
+    if a.output_dir is None and a.model == "mockllm":
+        # Keep harness self-checks apart from real runs (the notebook picks the newest run).
+        a.output_dir = str(eval_data_dir() / "runs-offline")
     kw = {"epochs": a.epochs, "output_dir": a.output_dir,
           "conditions": a.conditions.split(",") if a.conditions else None,
           "ids": a.ids.split(",") if a.ids else None}
