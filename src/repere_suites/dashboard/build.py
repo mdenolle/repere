@@ -52,9 +52,16 @@ def display_name(name: str) -> str:
     return name
 
 
+def _weights_gb(p: dict[str, Any]) -> float | None:
+    """Size of the model's weight files: the GPU memory the weights take (vLLM reserves the rest of
+    the card for the KV cache whatever the model, so measured peak memory does not tell models apart)."""
+    d = serve.snapshot_dir(p)
+    return round(sum(f.stat().st_size for f in d.rglob("*.safetensors")) / 1e9, 1) if d else None
+
+
 def _models_meta() -> dict[str, dict[str, Any]]:
-    return {n: {"family": p["family"].capitalize(), "size_b": p["size_b"], "hf_id": p["hf_id"]}
-            for n, p in serve.load_profiles().items()}
+    return {n: {"family": p["family"].capitalize(), "size_b": p["size_b"], "hf_id": p["hf_id"],
+                "weights_gb": _weights_gb(p)} for n, p in serve.load_profiles().items()}
 
 
 def dvv_cells(run_dirs: list[Path], tasks: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
@@ -67,7 +74,11 @@ def dvv_cells(run_dirs: list[Path], tasks: list[dict[str, Any]]) -> tuple[dict[s
             if r and r["mean"] is not None:
                 cells.setdefault(m["id"], {})[t["id"]] = {
                     "status": "ok", "skill": r["mean"], "lo": r["lo"], "hi": r["hi"],
-                    "n": r["nobs"], "epochs": r["nep"]}
+                    "n": r["nobs"], "epochs": r["nep"],
+                    "m": {"success": r["succ"], "agreement": r["rel"],
+                          "answered": None if r["noans"] is None else 1 - r["noans"],
+                          "calls": r["calls"], "budget_out": r["out"], "tin": r["tin"], "tout": r["tout"],
+                          "wall": r["wall"], "hours": r["gpu_h"], "usd": r["usd"], "flags": r["flag"]}}
     prov = {"run": board["run_id"], "dataset": f"{board['dataset'].get('repo')} @ {str(board['dataset'].get('revision'))[:8]}",
             "harness": str(board.get("harness") or "")[:8], "codameter": board.get("codameter"),
             "names": {m["id"]: m["m"] for m in board["models"]}}
@@ -103,6 +114,13 @@ def _summary_from_logs(run_dir: Path) -> tuple[list[dict[str, Any]], dict[str, A
     return summ, run
 
 
+def _f(v: Any) -> float | None:
+    try:
+        return None if v in (None, "") else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
     if (run_dir / "summary.csv").is_file():
         run = json.loads((run_dir / "run.json").read_text())
@@ -117,7 +135,11 @@ def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[
             cells.setdefault(r["model"], {})[by_task[r["task"]]] = {
                 "status": "ok", "skill": float(r["skill"]), "lo": float(r["skill_lo"]), "hi": float(r["skill_hi"]),
                 "raw": float(r["raw"]), "baseline": float(r["baseline"]),
-                "n": int(r["n_questions"]), "epochs": int(r["epochs"])}
+                "n": int(r["n_questions"]), "epochs": int(r["epochs"]),
+                "m": {"success": _f(r.get("success")), "agreement": _f(r.get("agreement")),
+                      "answered": _f(r.get("answered")), "tin": _f(r.get("input_tokens_mean")),
+                      "tout": _f(r.get("output_tokens_mean")), "wall": _f(r.get("wall_clock_s_median")),
+                      "hours": _f(r.get("answer_time_h"))}}
     for m, e in (run.get("models") or {}).items():
         for t, why in (e.get("skipped_tasks") or {}).items():
             if t in by_task:
@@ -179,10 +201,28 @@ th .bar{display:block;height:3px;border-radius:2px;margin-bottom:6px}
 ol.notes{padding-left:20px;margin:6px 0}
 ol.notes li{margin-bottom:6px}
 footer{margin-top:40px;font-size:.82rem;color:var(--muted)}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:6px 0 18px}
+.chart{margin:0;border:1px solid var(--line);border-radius:8px;padding:10px 10px 4px}
+.chart figcaption{font-size:.85rem;font-weight:600;margin-bottom:2px}
+.chart svg{width:100%;height:auto;display:block}
+.chart .grid{stroke:#ecebf0;stroke-width:1}
+.chart .tick{font-size:10px;fill:var(--muted)}
+.chart .lbl{font-size:10px;fill:var(--ink)}
+.chart .empty{font-size:.85rem;color:var(--muted);padding:60px 0;text-align:center}
+.legend{display:flex;gap:16px;font-size:.85rem;margin:8px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+select{font:inherit;font-size:.88rem;padding:4px 8px;margin:0 0 10px 6px;border:1px solid var(--line);border-radius:6px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:.8rem;padding:4px 8px;border-radius:4px;display:none;z-index:9}
 a{color:inherit}
 """
 
 JS = """
+const tip=document.getElementById('tip');
+document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');
+ if(!t){tip.style.display='none';return}
+ tip.textContent=t.dataset.tip;tip.style.display='block';tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px';});
+document.getElementById('mtask').addEventListener('change',e=>{
+ document.querySelectorAll('[data-mtask]').forEach(t=>t.hidden=t.dataset.mtask!==e.target.value);});
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));
  document.querySelectorAll('[data-view]').forEach(t=>t.hidden=t.dataset.view!==b.dataset.v);
@@ -243,6 +283,177 @@ def _cell_tip(tid: str):
     return tip
 
 
+# ---------------------------------------------------------------------------
+# charts (inline SVG) and the metrics table
+# ---------------------------------------------------------------------------
+# The first three categorical slots of the reference palette: they stay apart for
+# colour-blind readers in a scatter (all pairs), which four slots would not.
+FAMILY_COLOR = {"Qwen": "#257de0", "Gemma": "#f47230", "Olmo": "#00b894"}
+FAMILY_LABEL = {"Qwen": "Qwen", "Gemma": "Gemma", "Olmo": "OLMo"}
+
+
+def _series(mid: str) -> str:
+    """Models of one release, joined by a line in the size chart (OLMo 3 and 3.1 are one line)."""
+    import re
+
+    m = re.fullmatch(r"(qwen|gemma|olmo)([\d.]+)-.+", mid)
+    if not m:
+        return mid
+    ver = "3" if m.group(1) == "olmo" else m.group(2)
+    return f"{FAMILY_LABEL[m.group(1).capitalize()]} {ver}"
+
+
+def _chart(title: str, pts: list[dict[str, Any]], *, xlabel: str, ticks: list[tuple[float, str]],
+           lines: bool) -> str:
+    import math
+
+    W, H, L, R, T, B = 330, 230, 40, 70, 28, 38
+    if not pts:
+        return (f'<figure class="chart"><figcaption>{_e(title)}</figcaption>'
+                f'<div class="empty">no results yet</div></figure>')
+    lo, hi = math.log10(ticks[0][0]), math.log10(ticks[-1][0])
+    X = lambda v: L + (math.log10(v) - lo) / (hi - lo) * (W - L - R)  # noqa: E731
+    Y = lambda v: T + (1 - v) * (H - T - B)  # noqa: E731
+    g = [f'<line x1="{L}" x2="{W - R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"/>'
+         f'<text x="{L - 6}" y="{Y(v) + 4:.1f}" class="tick" text-anchor="end">{int(v * 100)}</text>'
+         for v in (0, .25, .5, .75, 1)]
+    g += [f'<text x="{X(v):.1f}" y="{H - B + 16}" class="tick" text-anchor="middle">{_e(lbl)}</text>'
+          for v, lbl in ticks]
+    g.append(f'<text x="{(L + W - R) / 2:.1f}" y="{H - 4}" class="tick" text-anchor="middle">{_e(xlabel)}</text>')
+    if lines:
+        by: dict[str, list[dict[str, Any]]] = {}
+        for q in pts:
+            by.setdefault(q["series"], []).append(q)
+        for ser, qs in by.items():
+            qs.sort(key=lambda q: q["x"])
+            col = FAMILY_COLOR.get(qs[0]["fam"], "#888")
+            if len(qs) > 1:
+                d = " ".join(f"{'M' if i == 0 else 'L'}{X(q['x']):.1f},{Y(q['y']):.1f}" for i, q in enumerate(qs))
+                g.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2"/>')
+            q = qs[-1]
+            g.append(f'<text x="{X(q["x"]) + 8:.1f}" y="{Y(q["y"]) + 4:.1f}" class="lbl">{_e(ser)}</text>')
+    for q in pts:
+        col = FAMILY_COLOR.get(q["fam"], "#888")
+        tip = f"{q['name']}: {100 * q['y']:.1f} · {q['xtip']}"
+        g.append(f'<circle cx="{X(q["x"]):.1f}" cy="{Y(q["y"]):.1f}" r="4.5" fill="{col}" stroke="#fff" stroke-width="2"/>'
+                 f'<circle cx="{X(q["x"]):.1f}" cy="{Y(q["y"]):.1f}" r="11" fill="transparent" data-tip="{_e(tip)}"/>')
+    return (f'<figure class="chart"><figcaption>{_e(title)}</figcaption>'
+            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{_e(title)}">{"".join(g)}</svg></figure>')
+
+
+def _tokens(c: dict[str, Any]) -> float | None:
+    m = c.get("m") or {}
+    return (m.get("tin") or 0) + (m.get("tout") or 0) or None
+
+
+def _panels(rows: list[dict[str, Any]], items: list[tuple[str, Any, Any]]) -> str:
+    """items: (title, score(row), tokens(row)); two rows of panels: by size, by tokens per answer."""
+    size_ticks = [(4, "4B"), (8, "8B"), (16, "16B"), (32, "32B")]
+    tok_ticks = [(1e2, "100"), (1e3, "1k"), (1e4, "10k"), (1e5, "100k"), (1e6, "1M")]
+    by_size, by_tok = [], []
+    for title, score, toks in items:
+        ps, pt = [], []
+        for r in rows:
+            y = score(r)
+            if not isinstance(y, float):
+                continue
+            base = {"fam": r.get("family"), "series": _series(r["id"]), "name": r["name"], "y": y}
+            ps.append({**base, "x": max(4, float(r.get("size_b") or 4)), "xtip": f"{r.get('size_b')}B"})
+            t = toks(r)
+            if t:
+                pt.append({**base, "x": min(max(t, 100), 1e6), "xtip": f"{t:,.0f} tokens per answer"})
+        by_size.append(_chart(title, ps, xlabel="parameters (log scale)", ticks=size_ticks, lines=True))
+        by_tok.append(_chart(title, pt, xlabel="tokens per answer (log scale)", ticks=tok_ticks, lines=False))
+    legend = "".join(f'<span><i style="background:{c}"></i>{FAMILY_LABEL[f]}</span>' for f, c in FAMILY_COLOR.items())
+    return (f'<div class="legend">{legend}</div><p class="small muted">Score by model size</p>'
+            f'<div class="charts">{"".join(by_size)}</div>'
+            f'<p class="small muted">Score by tokens per answer</p><div class="charts">{"".join(by_tok)}</div>')
+
+
+def _view_charts(cats: list[dict[str, Any]], rows: list[dict[str, Any]], view: str) -> str:
+    live = [c for c in cats if c.get("status") != "planned"]
+    if view == "all":
+        items = []
+        for c in live:
+            counted = [t["id"] for t in c["tasks"] if t["in_score"]]
+
+            def toks(r, ids=counted):
+                v = [_tokens(r["cells"][i]) for i in ids if r["cells"].get(i, {}).get("status") == "ok"]
+                v = [x for x in v if x]
+                return statistics.fmean(v) if v and len(v) == len(ids) else None
+            items.append((c["label"], (lambda cid: lambda r: r["cat"].get(cid))(c["id"]), toks))
+    else:
+        c = next(c for c in cats if c["id"] == view)
+        if c.get("status") == "planned":
+            return ""
+        items = [(t["label"], _cell_get(t["id"]), (lambda tid: lambda r: _tokens(r["cells"].get(tid) or {}))(t["id"]))
+                 for t in c["tasks"]]
+    return f'<div data-view="{view}"{"" if view == "all" else " hidden"}>{_panels(rows, items)}</div>'
+
+
+METRIC_COLS = [
+    ("Score", lambda c, r: _fmt(c["skill"])),
+    ("95% interval", lambda c, r: f"{_fmt(c['lo'])}–{_fmt(c['hi'])}"),
+    ("All correct", lambda c, r: _pct(c["m"].get("success"))),
+    ("Same score every repeat", lambda c, r: _pct(c["m"].get("agreement"))),
+    ("Answered", lambda c, r: _pct(c["m"].get("answered"))),
+    ("Tool calls", lambda c, r: _num1(c["m"].get("calls"))),
+    ("Ran out of tool calls", lambda c, r: _pct(c["m"].get("budget_out"))),
+    ("Input tokens", lambda c, r: _int(c["m"].get("tin"))),
+    ("Output tokens", lambda c, r: _int(c["m"].get("tout"))),
+    ("Time per answer (s)", lambda c, r: _num1(c["m"].get("wall"))),
+    ("Total answer time (h)", lambda c, r: _num2(c["m"].get("hours"))),
+    ("Weights in GPU memory (GB)", lambda c, r: _num1(r.get("weights_gb"))),
+    ("Integrity flags", lambda c, r: "–" if c["m"].get("flags") is None else str(c["m"]["flags"])),
+]
+
+
+def _usd(v: float | None) -> str:
+    return "local GPU" if v is None else f"${v:.3f}"
+
+
+def _pct(v: float | None) -> str:
+    return "–" if v is None else f"{100 * v:.0f}%"
+
+
+def _num1(v: float | None) -> str:
+    return "–" if v is None else f"{v:.1f}"
+
+
+def _num2(v: float | None) -> str:
+    return "–" if v is None else f"{v:.2f}"
+
+
+def _int(v: float | None) -> str:
+    return "–" if v is None else f"{v:,.0f}"
+
+
+def _metrics(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
+    tasks = [(c, t) for c in cats if c.get("status") != "planned" for t in c["tasks"]]
+    opts = "".join(f'<option value="{t["id"]}">{_e(c["label"])} · {_e(t["label"])}</option>' for c, t in tasks)
+    blocks = []
+    for i, (_c, t) in enumerate(tasks):
+        head = "".join(f"<th>{_e(h)}</th>" for h, _ in METRIC_COLS)
+        body = []
+        for r in sorted(rows, key=lambda r: -((r["cells"].get(t["id"]) or {}).get("skill") or -1)):
+            cell = r["cells"].get(t["id"])
+            if not cell:
+                continue
+            if cell["status"] != "ok":
+                body.append(f'<tr><td>{_e(r["name"])}</td><td class="na" colspan="{len(METRIC_COLS)}">'
+                            f'{_e(cell.get("reason", "n/a"))}</td></tr>')
+                continue
+            body.append(f'<tr><td>{_e(r["name"])}</td>' + "".join(
+                f'<td class="num">{_e(fn(cell, r))}</td>' for _, fn in METRIC_COLS) + "</tr>")
+        blocks.append(f'<div class="wrap" data-mtask="{t["id"]}"{"" if i == 0 else " hidden"}><table><thead><tr>'
+                      f'<th>Model</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
+    return (f'<label class="small">Task <select id="mtask">{opts}</select></label>{"".join(blocks)}'
+            '<p class="small muted">Time is wall-clock per answer, several answers in parallel on one GPU. '
+            'Open models run locally, so their cost is the answer time; dollar costs appear only for hosted models. '
+            'Robustness to noise, gaps, time shifts and amplitude changes is not measured yet: the current questions '
+            'are clean data, and the perturbed versions come with the held-out set.</p>')
+
+
 def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[str, Any],
            earlier: dict[str, Any] | None) -> str:
     live = [c for c in cats if c.get("status") != "planned"]
@@ -282,14 +493,14 @@ def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[st
     if earlier:
         er = earlier["rows"]
         trs = "".join(f"<tr><td>{_e(r['name'])}</td>" + "".join(
-            f'<td class="num">{_fmt(r.get(k))}</td>' for k in ("dvv_series", "dvv_params", "dvv_params_notools")) + "</tr>"
+            f'<td class="num">{_fmt(r.get(k))}</td>' for k in ("dvv_series", "dvv_params", "dvv_params_notools")) + f'<td class="num">{_usd(r["usd"])}</td></tr>'
             for r in er)
         earlier_html = (
             f"<h2>Earlier dataset</h2><p class='muted small'>dv/v tasks only, on {_e(earlier['dataset'])}, whose true dv/v "
             "had the opposite sign to its labels. Not comparable with the table above. The OLMo models made no tool calls "
             "in this run (a server error since fixed).</p>"
             "<div class='wrap'><table><thead><tr><th>Model</th><th>dv/v time series</th><th>Processing choice</th>"
-            f"<th>Processing choice, no tools</th></tr></thead><tbody>{trs}</tbody></table></div>")
+            f"<th>Processing choice, no tools</th><th>Cost per answer</th></tr></thead><tbody>{trs}</tbody></table></div>")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Repère leaderboard</title>
@@ -300,6 +511,10 @@ def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[st
 Each category weighs the same in the average. Best in each column in bold; hover a score for its interval.</p>
 <div class="tabs">{tabs}</div>
 {''.join(tables)}
+<h2>Charts</h2>
+{''.join(_view_charts(cats, rows, v) for v, _ in views)}
+<h2>All metrics</h2>
+{_metrics(cats, rows)}
 <h2>Tasks</h2>
 <ol class="notes small">{''.join(notes)}</ol>
 <p class="small muted">{' '.join(f"{_e(c['label'])}: {_e(c.get('status_note', 'not run yet'))}" for c in planned)}
@@ -310,7 +525,7 @@ Each category weighs the same in the average. Best in each column in bold; hover
 <h2>Runs</h2>
 <div class="wrap"><table class="small"><tbody>{prov_rows}</tbody></table></div>
 <footer>Repère · GAIA HazLab, University of Washington · built {_e(prov['built'])}</footer>
-</main><script>{JS}</script></body></html>
+</main><div id="tip"></div><script>{JS}</script></body></html>
 """
 
 
@@ -341,7 +556,11 @@ def build(dvv: list[Path], agentseismo: Path | None, earlier: list[Path] | None,
     earlier_d = None
     if earlier:
         e_cells, e_prov = dvv_cells(earlier, by_suite["dvv"])
-        e_rows = [{"name": display_name(m), **{k: v["skill"] for k, v in cs.items()}} for m, cs in e_cells.items()]
+        e_rows = []
+        for m, cs in e_cells.items():
+            usd = [v["m"].get("usd") for v in cs.values() if v["m"].get("usd")]
+            e_rows.append({"name": display_name(m), **{k: v["skill"] for k, v in cs.items()},
+                           "usd": statistics.fmean(usd) if usd else None})
         e_rows.sort(key=lambda r: -statistics.fmean(r.get(k) or 0 for k in ("dvv_series", "dvv_params")))
         earlier_d = {"rows": e_rows, "dataset": e_prov["dataset"]}
         prov_rows.append(("Earlier dv/v runs", e_prov["run"]))

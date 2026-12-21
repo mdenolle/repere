@@ -131,6 +131,8 @@ def rows_from_log(log: Any, *, model: str, task: str) -> list[dict[str, Any]]:
             "cluster": str((s.metadata or {}).get("source_event_id") or s.id),
             "label": str(md.get("expert_label")) if task == "event_verification" else None,
             "images_sent": (s.metadata or {}).get("images_sent"),
+            "answered": md.get("reason") != "unparseable" and sc is not None,
+            "wall_clock_s": s.total_time,
             "input_tokens": sum(u.input_tokens for u in use), "output_tokens": sum(u.output_tokens for u in use),
             "error": str(s.error.message)[:300] if s.error else None, "scorer": md,
         })
@@ -150,11 +152,19 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
         raw = raw_metric(task, qs)
         lo, hi = interval(task, qs, b)
         epochs = max(len(q["v"]) for q in qs)
+        walls = [r["wall_clock_s"] for r in rs if r.get("wall_clock_s") is not None]
         out.append({"model": model, "task": task, "n_questions": len(qs), "n_clusters": len({q["cluster"] for q in qs}),
                     "epochs": epochs, "raw": round(raw, 4), "baseline": b, "skill": round(skill(task, raw, b), 4),
                     "skill_lo": round(lo, 4), "skill_hi": round(hi, 4),
+                    "success": round(statistics.fmean(r["score"] >= 0.999 for r in rs), 4),
+                    "agreement": round(statistics.fmean(len(set(q["v"])) == 1 for q in qs), 4) if epochs > 1 else None,
+                    "answered": round(statistics.fmean(bool(r.get("answered", True)) for r in rs), 4),
+                    "input_tokens_mean": round(statistics.fmean(r["input_tokens"] for r in rs), 1),
+                    "output_tokens_mean": round(statistics.fmean(r["output_tokens"] for r in rs), 1),
                     "input_tokens_median": statistics.median(r["input_tokens"] for r in rs),
                     "output_tokens_median": statistics.median(r["output_tokens"] for r in rs),
+                    "wall_clock_s_median": round(statistics.median(walls), 2) if walls else None,
+                    "answer_time_h": round(sum(walls) / 3600, 4) if walls else None,
                     "errors": sum(1 for r in rs if r["error"])})
     return out
 
