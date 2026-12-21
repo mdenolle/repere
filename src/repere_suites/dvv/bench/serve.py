@@ -34,6 +34,29 @@ def load_profiles(path: Path = PROFILES) -> dict[str, dict[str, Any]]:
     return {name: {**d, **p, "name": name} for name, p in raw["models"].items()}
 
 
+def chat_template(p: dict[str, Any]) -> Path | None:
+    """The chat template that replaces the model's own, if the profile names one.
+
+    Paths are relative to config/models/. Used when a model's shipped template
+    does not render tool instructions the way the harness sends messages (see
+    config/models/templates/README.md).
+    """
+    rel = p.get("chat_template")
+    if not rel:
+        return None
+    path = (PROFILES.parent / rel).resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"{p['name']}: chat template {path} not found")
+    return path
+
+
+def chat_template_sha256(p: dict[str, Any]) -> str | None:
+    import hashlib
+
+    path = chat_template(p)
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path else None
+
+
 def hf_home() -> Path:
     return Path(os.environ.get("HF_HOME") or "/fd3/hf_cache")
 
@@ -77,6 +100,7 @@ def _env(p: dict[str, Any]) -> dict[str, str]:
             "LOCAL_MODEL_REASONING_PARSER": p.get("reasoning_parser") or "none",
             "LOCAL_MODEL_IMAGES": str(p.get("images", 0)),
             "LOCAL_MODEL_EXTRA_ARGS": p.get("extra_args", ""),
+            "LOCAL_MODEL_CHAT_TEMPLATE": str(chat_template(p) or ""),
             "HF_HOME": str(hf_home())}
 
 

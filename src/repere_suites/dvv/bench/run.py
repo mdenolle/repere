@@ -410,7 +410,9 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
             entry: dict[str, Any] = {"hf_id": prof["hf_id"], "family": prof["family"], "size_b": prof["size_b"],
                                      "max_model_len": prof["max_model_len"], "tool_parser": prof["tool_parser"],
                                      "reasoning_parser": prof.get("reasoning_parser"),
-                                     "thinking": prof.get("thinking")}
+                                     "thinking": prof.get("thinking"),
+                                     "chat_template": prof.get("chat_template"),
+                                     "chat_template_sha256": serve.chat_template_sha256(prof)}
             run["models"][name] = entry
             try:
                 prof["full_revision"] = entry["revision"] = serve.full_revision(prof)

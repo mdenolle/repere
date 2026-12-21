@@ -96,6 +96,8 @@ models:
     family: olmo
     size_b: 7
     tool_parser: olmo3
+    # Shipped template drops the tool-calling instructions when a system message is present.
+    chat_template: templates/olmo3-7b_tools.jinja
     reasoning_parser: none
     thinking: {}
     images: 0
@@ -105,6 +107,8 @@ models:
     family: olmo
     size_b: 32
     tool_parser: olmo3
+    # Shipped template drops the tool-calling instructions when a system message is present.
+    chat_template: templates/olmo3.1-32b_tools.jinja
     reasoning_parser: none
     thinking: {}
     images: 0

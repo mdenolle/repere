@@ -48,6 +48,7 @@ set -euo pipefail
 : "${LOCAL_MODEL_REASONING_PARSER=qwen3}"
 : "${LOCAL_MODEL_IMAGES:=4}"
 : "${LOCAL_MODEL_EXTRA_ARGS:=}"
+: "${LOCAL_MODEL_CHAT_TEMPLATE:=}"   # file replacing the model's own chat template (empty = model's own)
 : "${VLLM_PIXI_MANIFEST:=$HOME/metascience-and-AI/pixi.toml}"
 : "${VLLM_PIXI_ENV:=gpu}"
 : "${HF_HOME:=/fd3/hf_cache}"
@@ -74,6 +75,7 @@ write_status() {  # $1: pid of the server process
     printf '  "max_model_len": %d,\n' "$LOCAL_MODEL_MAX_LEN"
     printf '  "tool_call_parser": %s,\n' "$(json_str "$LOCAL_MODEL_TOOL_PARSER")"
     printf '  "reasoning_parser": %s,\n' "$(json_str "$LOCAL_MODEL_REASONING_PARSER")"
+    printf '  "chat_template": %s,\n' "$(json_str "$LOCAL_MODEL_CHAT_TEMPLATE")"
     printf '  "gpus": %s,\n' "$(json_str "$LOCAL_MODEL_GPUS")"
     printf '  "host": %s,\n' "$(json_str "$LOCAL_MODEL_HOST")"
     printf '  "port": %d,\n' "$LOCAL_MODEL_PORT"
@@ -103,6 +105,7 @@ cmd=(pixi run --manifest-path "$VLLM_PIXI_MANIFEST" -e "$VLLM_PIXI_ENV"
 )
 [[ -n "$LOCAL_MODEL_REASONING_PARSER" && "$LOCAL_MODEL_REASONING_PARSER" != none ]] && \
   cmd+=(--reasoning-parser "$LOCAL_MODEL_REASONING_PARSER")
+[[ -n "$LOCAL_MODEL_CHAT_TEMPLATE" ]] && cmd+=(--chat-template "$LOCAL_MODEL_CHAT_TEMPLATE")
 (( LOCAL_MODEL_IMAGES > 0 )) && cmd+=(--limit-mm-per-prompt "{\"image\": $LOCAL_MODEL_IMAGES, \"video\": 0}")
 # shellcheck disable=SC2206  # word splitting intended
 [[ -n "$LOCAL_MODEL_EXTRA_ARGS" ]] && cmd+=($LOCAL_MODEL_EXTRA_ARGS)
