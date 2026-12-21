@@ -1,0 +1,103 @@
+"""AgentSeismo tasks: scorers give 1 to the published answer and 0 to a missing one,
+and each task runs end to end through Inspect with a scripted model (no GPU)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from repere_suites.agentseismo import data, tasks
+
+
+def _available(fn):
+    try:
+        fn()
+        return True
+    except Exception:  # noqa: BLE001 - no network and no cached copy
+        return False
+
+
+needs_pa = pytest.mark.skipif(not _available(data.phase_association), reason="phase-association data not cached")
+needs_pp = pytest.mark.skipif(not _available(data.phase_picking), reason="phase-picking data not cached")
+needs_ev = pytest.mark.skipif(not _available(data.event_verification), reason="event-verification data not cached")
+
+
+def test_last_json_takes_the_final_object():
+    assert tasks.last_json('first {"a": 1} then ```json\n{"b": {"c": 2}}\n```') == {"b": {"c": 2}}
+    assert tasks.last_json("no object here") is None
+
+
+def test_velocity_model_rules():
+    t1 = {"type": "VelocityModel1D", "reference": "Hooft et al. (2019)", "tolerance": None}
+    assert tasks.velocity_model_matches({"type": "VelocityModel1D", "reference": "Hooft, Nomikou et al. 2019"}, t1)
+    assert not tasks.velocity_model_matches({"type": "VelocityModel1D", "reference": "Hooft et al. (2017)"}, t1)
+    assert not tasks.velocity_model_matches({"type": "VelocityModel0D", "p_velocity": 6, "s_velocity": 3.5}, t1)
+    t0 = {"type": "VelocityModel0D", "p_velocity": 6.0, "s_velocity": 3.42}
+    assert tasks.velocity_model_matches({"type": "VelocityModel0D", "p_velocity": 6, "s_velocity": 3.42}, t0)
+    assert not tasks.velocity_model_matches({"type": "VelocityModel0D", "p_velocity": 6, "s_velocity": 3.5}, t0)
+    assert tasks.velocity_model_matches(
+        {"type": "VelocityModel1D", "reference": "Münchmeyer et al. 2025"},
+        {"type": "VelocityModel1D", "reference": "Münchmeyer, Molina-Ormazabal, et al. (2025)"})
+
+
+@needs_pa
+def test_phase_association_oracle_and_empty():
+    for r in data.phase_association():
+        assert tasks.score_phase_association(r["target"], r["target"])["score"] == 1.0, r["id"]
+        assert tasks.score_phase_association(None, r["target"])["score"] == 0.0
+
+
+@needs_pp
+def test_picks_oracle_and_off_by_one_second():
+    _, rows = data.phase_picking()
+    r = rows[0]
+    good = {"p_sample": r["p_arrival_sample"], "s_sample": r["s_arrival_sample"]}
+    assert tasks.score_picks(good, r)["score"] == 1.0
+    fs = r["sampling_rate_hz"]
+    bad = {"p_sample": r["p_arrival_sample"] + fs, "s_sample": r["s_arrival_sample"]}
+    res = tasks.score_picks(bad, r)
+    assert res["score"] == 0.5 and res["p_error_s"] == pytest.approx(1.0)
+    assert tasks.score_picks(None, r)["score"] == 0.0
+
+
+def _eval(task, outputs):
+    from inspect_ai import eval as inspect_eval
+    from inspect_ai.model import ModelOutput, get_model
+
+    model = get_model("mockllm/model", custom_outputs=[ModelOutput.from_content("mockllm/model", o) for o in outputs])
+    log = inspect_eval(task, model=model, display="none", log_dir=None, limit=len(outputs))[0]
+    assert log.status == "success", log.error
+    return log
+
+
+@needs_pa
+def test_phase_association_end_to_end():
+    rows = data.phase_association()
+    log = _eval(tasks.phase_association(), [f"My choice:\n{json.dumps(r['target'])}" for r in rows])
+    assert [s.scores["phase_association_scorer"].value for s in log.samples] == [1.0] * len(rows)
+    log = _eval(tasks.phase_association(), ["I would use the defaults."] * 3)
+    assert all(s.scores["phase_association_scorer"].value == 0.0 for s in log.samples)
+
+
+@needs_pp
+def test_phase_picking_end_to_end_sends_the_image():
+    task = tasks.phase_picking(window_length_samples=1000)
+    first = task.dataset[0]
+    assert any(c.type == "image" for c in first.input[0].content)
+    _, rows = data.phase_picking()
+    r = next(x for x in rows if x["file_name"] == first.metadata["file_name"])
+    log = _eval(task, [json.dumps({"p_sample": r["p_arrival_sample"], "s_sample": r["s_arrival_sample"]})])
+    assert log.samples[0].scores["phase_picking_scorer"].value == 1.0
+
+
+@needs_ev
+def test_event_verification_end_to_end_sends_four_images():
+    task = tasks.event_verification()
+    assert sum(c.type == "image" for c in task.dataset[0].input[0].content) == 4
+    _, rows = data.event_verification()
+    r = rows[0]
+    oracle = {"verdict": r["expert_label"], "event_type": r["expert_event_type"] or None}
+    wrong = {"verdict": "False Positive" if r["expert_label"] == "True Seismic" else "True Seismic"}
+    assert _eval(task, [json.dumps(oracle)]).samples[0].scores["event_verification_scorer"].value == 1.0
+    assert _eval(task, [json.dumps(wrong)]).samples[0].scores["event_verification_scorer"].value == 0.0
