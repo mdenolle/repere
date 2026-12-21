@@ -20,7 +20,7 @@ from inspect_ai import Task, task
 from inspect_ai.agent import AgentSubmit, react
 from inspect_ai.dataset import MemoryDataset, Sample
 from inspect_ai.model import ChatMessageUser, ContentImage, ContentText
-from inspect_ai.scorer import Score, Target, mean, scorer
+from inspect_ai.scorer import Metric, SampleScore, Score, Target, mean, metric, scorer
 from inspect_ai.solver import TaskState, generate, system_message
 from inspect_ai.tool import python
 
@@ -190,6 +190,7 @@ def phase_picking(window_length_samples: int | None = None) -> Task:
         msg = ChatMessageUser(content=[ContentImage(image=str(root / r["file_name"])), ContentText(text=text)])
         samples.append(Sample(id=r["file_name"].split("/")[-1].removesuffix(".png"), input=[msg],
                               metadata={"file_name": r["file_name"], "trace_id": r["trace_id"],
+                                        "source_event_id": r["source_event_id"],
                                         "window_length_samples": n, "images_sent": 1}))
     return Task(dataset=MemoryDataset(samples, name="agentseismo-phase-picking"),
                 solver=[system_message(SYSTEM), generate()], scorer=phase_picking_scorer(),
@@ -210,7 +211,22 @@ def score_verdict(pred: dict[str, Any] | None, row: dict[str, Any]) -> dict[str,
             "expert_label": row["expert_label"], "reason": None if pred is not None else "unparseable"}
 
 
-@scorer(metrics=[mean()])
+@metric
+def balanced_accuracy() -> Metric:
+    """Mean of the hit rates on real events and on false positives: always giving the
+    same verdict scores 0.5 whatever the class balance (43 of the 60 test events are real)."""
+
+    def calc(scores: list[SampleScore]) -> float:
+        hits: dict[str, list[float]] = {}
+        for s in scores:
+            md = s.score.metadata or {}
+            hits.setdefault(str(md.get("expert_label")), []).append(float(s.score.value))
+        return sum(sum(v) / len(v) for v in hits.values()) / len(hits) if hits else 0.0
+
+    return calc
+
+
+@scorer(metrics=[mean(), balanced_accuracy()])
 def event_verification_scorer():
     _, rows = data.event_verification()
     by_id = {r["event_uid"]: r for r in rows}

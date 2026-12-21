@@ -35,10 +35,30 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from repere_suites.rca.bench.runner import REPO, eval_data_dir
 
 from . import serve
 from .run import load_api_profiles, load_config
+
+# Experiment files name their suite (``suite: agentseismo``); without one they are dv/v.
+RUNNERS = {"dvv": "repere_suites.dvv.bench.run", "agentseismo": "repere_suites.agentseismo.run"}
+
+
+def suite_of(cfg_path: Path) -> str:
+    suite = (yaml.safe_load(Path(cfg_path).read_text()) or {}).get("suite", "dvv")
+    if suite not in RUNNERS:
+        raise SystemExit(f"{cfg_path}: unknown suite {suite!r}; choose from {sorted(RUNNERS)}")
+    return suite
+
+
+def _load(cfg_path: Path) -> dict[str, Any]:
+    if suite_of(cfg_path) == "agentseismo":
+        from repere_suites.agentseismo.run import load_config as load_agentseismo
+
+        return load_agentseismo(cfg_path)
+    return load_config(cfg_path)
 
 STATES = ("pending", "running", "done", "failed")
 POLL_S = 60
@@ -75,7 +95,7 @@ def _write(path: Path, job: dict[str, Any]) -> None:
 def add(config: str, models: list[str], *, epochs: int | None = None, paid: bool = False,
         limit: int | None = None, note: str = "") -> dict[str, Any]:
     cfg_path = (REPO / config) if not Path(config).is_absolute() else Path(config)
-    cfg = load_config(cfg_path)  # validates the experiment file now, not hours later
+    cfg = _load(cfg_path)  # validates the experiment file now, not hours later
     models = models or list(cfg["models"])
     api, local = load_api_profiles(), serve.load_profiles()
     unknown = [m for m in models if m not in api and m not in local]
@@ -106,10 +126,10 @@ def _jobs(state: str) -> list[dict[str, Any]]:
 
 
 def _outside_runs() -> list[int]:
-    """PIDs of dv/v GPU runs not started by this queue (e.g. a sweep launched by hand)."""
+    """PIDs of GPU sweeps (any suite) not started by this queue (e.g. a sweep launched by hand)."""
     me = {os.getpid(), os.getppid()}
     pids = []
-    for line in subprocess.run(["pgrep", "-af", "repere_suites.dvv.bench.run"], capture_output=True,
+    for line in subprocess.run(["pgrep", "-af", "repere_suites.(dvv.bench|agentseismo).run"], capture_output=True,
                                text=True).stdout.splitlines():
         pid, _, cmd = line.partition(" ")
         if int(pid) in me or "--allow-paid" in cmd or "REPERE_QUEUE_JOB" in cmd or "pgrep" in cmd:
@@ -128,7 +148,8 @@ def _outside_runs() -> list[int]:
 def _run(job: dict[str, Any]) -> tuple[int, str | None]:
     d = qdir()
     log = d / "logs" / f"{job['id']}.log"
-    cmd = [sys.executable, "-u", "-m", "repere_suites.dvv.bench.run", job["config"], "--models", *job["models"]]
+    cmd = [sys.executable, "-u", "-m", RUNNERS[suite_of(REPO / job["config"])], job["config"],
+           "--models", *job["models"]]
     if job.get("epochs"):
         cmd += ["--epochs", str(job["epochs"])]
     if job.get("limit"):
