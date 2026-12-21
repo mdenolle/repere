@@ -60,8 +60,13 @@ def _weights_gb(p: dict[str, Any]) -> float | None:
 
 
 def _models_meta() -> dict[str, dict[str, Any]]:
-    return {n: {"family": p["family"].capitalize(), "size_b": p["size_b"], "hf_id": p["hf_id"],
+    from repere_suites.dvv.bench.run import load_api_profiles
+
+    meta = {n: {"family": p["family"].capitalize(), "size_b": p["size_b"], "hf_id": p["hf_id"],
                 "weights_gb": _weights_gb(p)} for n, p in serve.load_profiles().items()}
+    for n, p in load_api_profiles().items():
+        meta[n] = {"family": str(p.get("family", "hosted")).capitalize(), "size_b": None, "hosted": True}
+    return meta
 
 
 def dvv_cells(run_dirs: list[Path], tasks: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
@@ -248,7 +253,7 @@ def _table(rows: list[dict[str, Any]], cols: list[dict[str, Any]], view: str, hi
                    for c in cols)
     body = []
     for r in rows:
-        tds = [f'<td>{_e(r["name"])}</td>', f'<td class="num">{r.get("size_b", "")}B</td>']
+        tds = [f'<td>{_e(r["name"])}</td>', f'<td class="num">{"API" if r.get("hosted") else str(r.get("size_b", "")) + "B"}</td>']
         for c in cols:
             v = c["get"](r)
             if isinstance(v, float):
@@ -290,6 +295,7 @@ def _cell_tip(tid: str):
 # colour-blind readers in a scatter (all pairs), which four slots would not.
 FAMILY_COLOR = {"Qwen": "#257de0", "Gemma": "#f47230", "Olmo": "#00b894"}
 FAMILY_LABEL = {"Qwen": "Qwen", "Gemma": "Gemma", "Olmo": "OLMo"}
+HOSTED_COLOR = "#1d1a26"  # hosted models: neutral ink with a direct label (a fourth hue would not stay distinct)
 
 
 def _series(mid: str) -> str:
@@ -333,7 +339,9 @@ def _chart(title: str, pts: list[dict[str, Any]], *, xlabel: str, ticks: list[tu
             q = qs[-1]
             g.append(f'<text x="{X(q["x"]) + 8:.1f}" y="{Y(q["y"]) + 4:.1f}" class="lbl">{_e(ser)}</text>')
     for q in pts:
-        col = FAMILY_COLOR.get(q["fam"], "#888")
+        col = FAMILY_COLOR.get(q["fam"], HOSTED_COLOR)
+        if q.get("hosted"):
+            g.append(f'<text x="{X(q["x"]) + 8:.1f}" y="{Y(q["y"]) + 4:.1f}" class="lbl">{_e(q["name"])}</text>')
         tip = f"{q['name']}: {100 * q['y']:.1f} · {q['xtip']}"
         g.append(f'<circle cx="{X(q["x"]):.1f}" cy="{Y(q["y"]):.1f}" r="4.5" fill="{col}" stroke="#fff" stroke-width="2"/>'
                  f'<circle cx="{X(q["x"]):.1f}" cy="{Y(q["y"]):.1f}" r="11" fill="transparent" data-tip="{_e(tip)}"/>')
@@ -357,14 +365,18 @@ def _panels(rows: list[dict[str, Any]], items: list[tuple[str, Any, Any]]) -> st
             y = score(r)
             if not isinstance(y, float):
                 continue
-            base = {"fam": r.get("family"), "series": _series(r["id"]), "name": r["name"], "y": y}
-            ps.append({**base, "x": max(4, float(r.get("size_b") or 4)), "xtip": f"{r.get('size_b')}B"})
+            base = {"fam": r.get("family"), "series": _series(r["id"]), "name": r["name"], "y": y,
+                    "hosted": bool(r.get("hosted"))}
+            if not r.get("hosted"):
+                ps.append({**base, "x": max(4, float(r.get("size_b") or 4)), "xtip": f"{r.get('size_b')}B"})
             t = toks(r)
             if t:
                 pt.append({**base, "x": min(max(t, 100), 1e6), "xtip": f"{t:,.0f} tokens per answer"})
         by_size.append(_chart(title, ps, xlabel="parameters (log scale)", ticks=size_ticks, lines=True))
         by_tok.append(_chart(title, pt, xlabel="tokens per answer (log scale)", ticks=tok_ticks, lines=False))
     legend = "".join(f'<span><i style="background:{c}"></i>{FAMILY_LABEL[f]}</span>' for f, c in FAMILY_COLOR.items())
+    if any(r.get("hosted") for r in rows):
+        legend += f'<span><i style="background:{HOSTED_COLOR}"></i>Hosted (labelled; not in the size chart)</span>'
     return (f'<div class="legend">{legend}</div><p class="small muted">Score by model size</p>'
             f'<div class="charts">{"".join(by_size)}</div>'
             f'<p class="small muted">Score by tokens per answer</p><div class="charts">{"".join(by_tok)}</div>')
@@ -403,6 +415,7 @@ METRIC_COLS = [
     ("Output tokens", lambda c, r: _int(c["m"].get("tout"))),
     ("Time per answer (s)", lambda c, r: _num1(c["m"].get("wall"))),
     ("Total answer time (h)", lambda c, r: _num2(c["m"].get("hours"))),
+    ("Cost per answer", lambda c, r: _usd(c["m"].get("usd")) if r.get("hosted") else "local GPU"),
     ("Weights in GPU memory (GB)", lambda c, r: _num1(r.get("weights_gb"))),
     ("Integrity flags", lambda c, r: "–" if c["m"].get("flags") is None else str(c["m"]["flags"])),
 ]
@@ -449,7 +462,7 @@ def _metrics(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
                       f'<th>Model</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
     return (f'<label class="small">Task <select id="mtask">{opts}</select></label>{"".join(blocks)}'
             '<p class="small muted">Time is wall-clock per answer, several answers in parallel on one GPU. '
-            'Open models run locally, so their cost is the answer time; dollar costs appear only for hosted models. '
+            'Open models run on our GPU, so their cost is the answer time; hosted models are billed per token. '
             'Robustness to noise, gaps, time shifts and amplitude changes is not measured yet: the current questions '
             'are clean data, and the perturbed versions come with the held-out set.</p>')
 
