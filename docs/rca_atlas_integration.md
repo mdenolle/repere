@@ -434,3 +434,34 @@ For a Gemma endpoint on Machine 1:
 | Synthetic flag when the HTTP mock is used as `backend: atlas` | fixed: read from `/health`, response bodies and the `X-Repere-Synthetic` header |
 | Preflight (health + authenticated search) before a run | implemented |
 | Gemma endpoint | not configured; relay unsuitable (§8) |
+
+## 11. Status on 2026-12-21 and next steps
+
+Read from Atlas main `fc83040` (2026-12-18) on GitHub; nothing was run against a
+live Atlas.
+
+**What changed on the Atlas side.**
+
+- `coszo-hub/RCA-Atlas` now redirects to `coszo-hub/Atlas`. Main is 178 commits
+  ahead of the branch Repère pins (`rca-atlas-eval-suite`, `e8d828d`) and 4
+  behind it. `src/atlas_eval/datasets/` exists only on that branch. The two
+  `model_eval` files are on main with the same SHA-256 as pinned
+  (`rca_eval_v1.jsonl` 60 rows, `rca_eval_v1_gold.jsonl` 60 rows).
+- Atlas now separates development questions from held-out ones by entity
+  (sensor, site).
+- **All 60 `rca_eval_v1` questions are among Atlas's development questions**, so
+  Atlas has developed against them: a Repère score on `rca_eval_v1` is a
+  development score, not a test score.
+- The held-out set needs a private location before Repère can use it as a test
+  set; this was raised with the Atlas team directly.
+
+**Plan.**
+
+| Step | Who | What |
+|---|---|---|
+| 1 | Maleen | Keep the held-out set in a private location (repository or Hub dataset). |
+| 2 | Maleen | Tag a commit on Atlas main for evaluation, so Repère pins a tag on main instead of an unmerged branch. |
+| 3 | Repère | Re-pin `src/repere_suites/atlas/pins.yaml` to that tag: `rca_eval_v1` (marked development), Atlas's development questions (development), and the held-out set from its private location (test). |
+| 4 | Repère | Converter from Atlas question rows to `rca.bench` rows, keeping `split`, `type` and the entity used for the split. Deterministic scorers for the gold kinds that are patterns or computed values (`paper_title_regex`, `relevant_chunk_regex`, `paper_facts`, `computed_from_sources`); `reference_answer` needs a rubric or a judge, scored separately. |
+| 5 | Maleen | API access for Machine 2 (§9 items 1-5): SSH tunnel, a Repère key, the active build id, and confirmation that evaluation questions are not in collections that get indexed. |
+| 6 | Repère | Leakage check of retrieved text against the held-out questions (already implemented per record, §5), then the E0-E5 runs on the open models already served on Machine 2. The Gemma 4 variant Atlas uses (26B-A4B) can be added to `open_models.yaml`, so the OOI relay (§8) is not needed. |
