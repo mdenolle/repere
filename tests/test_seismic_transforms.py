@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 
-import numpy as np
 import pytest
 
-from repere.seismic_transforms import TRANSFORMS, TimeShift, describe, stream_seed
+np = pytest.importorskip("numpy", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no numpy")
+
+from repere.seismic_transforms import TRANSFORMS, TimeShift, describe, stream_seed  # noqa: E402
 
 
 def _data(n_pairs: int = 0, nd: int = 120, nl: int = 401, fs: float = 20.0) -> dict:

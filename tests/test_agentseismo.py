@@ -7,7 +7,9 @@ import json
 
 import pytest
 
-from repere_suites.agentseismo import data, tasks
+pytest.importorskip("inspect_ai", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no Inspect")
+
+from repere_suites.agentseismo import data, tasks  # noqa: E402
 
 
 def _available(fn):

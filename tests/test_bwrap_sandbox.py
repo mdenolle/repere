@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from repere.bwrap_sandbox import WORKDIR, BwrapConfig, BwrapSandboxEnvironment, _self_test
+pytest.importorskip("inspect_ai", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no Inspect")
+
+from repere.bwrap_sandbox import WORKDIR, BwrapConfig, BwrapSandboxEnvironment, _self_test  # noqa: E402
 
 HAVE_BWRAP = shutil.which("bwrap") is not None or Path("/usr/bin/bwrap").exists()
 HAVE_ENV = Path(BwrapConfig().python_env, "bin", "python").exists()

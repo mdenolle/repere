@@ -6,9 +6,9 @@ import re
 import stat
 from pathlib import Path
 
-import numpy as np
 import pytest
 
+np = pytest.importorskip("numpy", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no numpy")
 pytest.importorskip("codameter")
 
 from repere_suites.dvv.bench import build as B  # noqa: E402

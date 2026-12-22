@@ -2,12 +2,15 @@
 the AgentSeismo summary turns raw scores into skills against the trivial answer."""
 from __future__ import annotations
 
-import pytest
-
 import json
 
-from repere_suites.agentseismo.run import raw_metric, skill, summarize
-from repere_suites.dashboard.build import _refuse_partial, assemble, display_name, load_registry
+import pytest
+
+pytest.importorskip("inspect_ai", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no Inspect")
+pytest.importorskip("numpy", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no numpy")
+
+from repere_suites.agentseismo.run import raw_metric, skill, summarize  # noqa: E402
+from repere_suites.dashboard.build import _refuse_partial, assemble, display_name, load_registry  # noqa: E402
 
 
 def test_display_names():
