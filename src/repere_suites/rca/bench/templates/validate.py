@@ -28,6 +28,16 @@ KINDS = {".jsonl": "jsonl", ".csv": "csv", ".mseed": "mseed", ".miniseed": "msee
          ".xml": "stationxml", ".png": "png", ".txt": "text", ".md": "text", ".pdf": "pdf",
          ".npz": "npz"}
 AREAS = ("inputs", "atlas", "scorer")
+
+
+def manifest_path_ok(rel: str, areas: tuple[str, ...] = AREAS) -> bool:
+    """A manifest entry must be validate.py or a plain relative path inside one of the covered areas:
+    no absolute path, no "..", no backslash; anything else is never opened."""
+    if rel in ROOT_FILES:  # the one covered file at the dataset root
+        return True
+    p = PurePosixPath(rel)
+    return (bool(rel) and "\\" not in rel and not p.is_absolute() and ".." not in p.parts
+            and len(p.parts) > 1 and p.parts[0] in areas)
 ROOT_FILES = ("validate.py",)
 UNMANIFESTED = {"FRESH_SEED"}
 
@@ -172,6 +182,9 @@ def validate(root):
     errs += problems
     listed = {f["path"]: f["sha256"] for f in man.get("files", [])}
     for rel, sha in listed.items():
+        if not manifest_path_ok(rel):
+            errs.append(f"manifest lists a path outside inputs/, atlas/, scorer/: {rel}")
+            continue
         if (root / rel).is_symlink():
             errs.append(f"manifest lists a symlink: {rel}")
         elif not (root / rel).is_file():

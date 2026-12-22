@@ -1,6 +1,7 @@
 """The dv/v agent benchmark: dataset build, leakage guards, prompts, runner bookkeeping, model profiles."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import stat
@@ -9,7 +10,10 @@ from pathlib import Path
 import pytest
 
 np = pytest.importorskip("numpy", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no numpy")
-pytest.importorskip("codameter")
+# codameter is needed only to build datasets and score answers: those tests skip without it,
+# the queue, config, profile and leaderboard tests still run.
+needs_codameter = pytest.mark.skipif(
+    importlib.util.find_spec("codameter") is None, reason="needs codameter (requirements-dvv.txt)")
 
 from repere_suites.dvv.bench import build as B  # noqa: E402
 from repere_suites.dvv.bench import run as R  # noqa: E402
@@ -21,6 +25,7 @@ PARENT = "easy-volcano-01"
 
 @pytest.fixture(scope="module")
 def dev(tmp_path_factory) -> Path:
+    pytest.importorskip("codameter", reason="building the dev set needs codameter (requirements-dvv.txt)")
     out = tmp_path_factory.mktemp("dvv_dev")
     B.build_dataset(out, partition="dev", n_variants=2, parents=[PARENT], overwrite=True)
     return out
@@ -68,11 +73,13 @@ def test_build_is_deterministic(dev, tmp_path):
     assert [q["assets"][0]["sha256"] for q in a] == [q["assets"][0]["sha256"] for q in b]
 
 
+@needs_codameter
 def test_frozen_needs_a_secret(tmp_path):
     with pytest.raises((ValueError, RuntimeError)):
         B.build_dataset(tmp_path / "nosecret", partition="frozen", n_variants=1, parents=[PARENT])
 
 
+@needs_codameter
 def test_frozen_build(tmp_path):
     secret = 2**63 + 12345
     out = tmp_path / "frozen"

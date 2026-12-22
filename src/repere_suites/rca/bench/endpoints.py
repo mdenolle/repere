@@ -27,8 +27,10 @@ REPO = Path(__file__).resolve().parents[4]
 ENDPOINTS_YAML = REPO / "config" / "rca" / "endpoints.yaml"
 
 
-def load_dotenv(path: Path | str = REPO / ".env", *, override: bool = False) -> list[str]:
-    """Minimal ``KEY=VALUE`` loader (no interpolation). Returns the names it set."""
+def load_dotenv(path: Path | str = REPO / ".env", *, override: bool = False,
+                skip: frozenset[str] | set[str] = frozenset()) -> list[str]:
+    """Minimal ``KEY=VALUE`` loader (no interpolation). Returns the names it set; names in
+    ``skip`` are never set from this file."""
     p = Path(path)
     if not p.is_file():
         return []
@@ -39,6 +41,8 @@ def load_dotenv(path: Path | str = REPO / ".env", *, override: bool = False) -> 
             continue
         k, v = line.split("=", 1)
         k, v = k.strip().removeprefix("export ").strip(), v.strip().strip('"').strip("'")
+        if k in skip:
+            continue
         if v and (override or k not in os.environ):
             os.environ[k] = v
             names.append(k)
@@ -138,10 +142,24 @@ def _env(name: str | None, default: str | None = None) -> str | None:
     return (os.environ.get(name) or default) if name else default
 
 
+PAID_ENV = REPO / ".env.paid"
+
+
+def paid_key_names(spec: dict[str, Any]) -> set[str]:
+    """Key variables of the paid endpoints: they come from .env.paid only (Inspect loads .env
+    into every evaluation, so a provider key there would reach runs that never asked for it)."""
+    return {e["api_key_env"] for e in (spec.get("endpoints") or {}).values() if e.get("paid") and e.get("api_key_env")}
+
+
+def load_paid_keys() -> list[str]:
+    """Load the paid providers' keys from .env.paid; call only once a paid run is allowed."""
+    return load_dotenv(PAID_ENV)
+
+
 def load_endpoints(path: Path | str = ENDPOINTS_YAML, *, dotenv: bool = True) -> dict[str, Endpoint]:
-    if dotenv:
-        load_dotenv()
     spec = yaml.safe_load(Path(path).read_text())
+    if dotenv:
+        load_dotenv(skip=paid_key_names(spec))
     out: dict[str, Endpoint] = {}
     for name, e in (spec.get("endpoints") or {}).items():
         model = _env(e.get("model_id_env"), e.get("model_id_default"))

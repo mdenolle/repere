@@ -15,6 +15,7 @@ chronfix sign convention (Δt > 0: station clock late).
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -163,7 +164,7 @@ def make_tools(dataset_root: Path, asset_paths: list[str]) -> list[Any]:
             Returns:
                 JSON list of epochs (seed_id, start, end, sample_rate_hz, sensor), sorted by start.
             """
-            return guarded(lambda q: stationxml_epochs(_resolve(root, allowed, q)), path)
+            return await asyncio.to_thread(guarded, lambda q: stationxml_epochs(_resolve(root, allowed, q)), path)
 
         return execute
 
@@ -180,7 +181,7 @@ def make_tools(dataset_root: Path, asset_paths: list[str]) -> list[Any]:
                 JSON with drift_s_per_day, offset_at_t0_s, residual_rms_s and, if query_time is given,
                 offset_at_query_s.
             """
-            return guarded(lambda q, t: clock_drift_fit(_resolve(root, allowed, q), t or None), path, query_time)
+            return await asyncio.to_thread(guarded, lambda q, t: clock_drift_fit(_resolve(root, allowed, q), t or None), path, query_time)
 
         return execute
 
@@ -196,7 +197,7 @@ def make_tools(dataset_root: Path, asset_paths: list[str]) -> list[Any]:
                 JSON with the number of segments and, per gap, the first missing sample time and the number
                 of missing samples.
             """
-            return guarded(lambda q: waveform_gaps(_resolve(root, allowed, q)), path)
+            return await asyncio.to_thread(guarded, lambda q: waveform_gaps(_resolve(root, allowed, q)), path)
 
         return execute
 

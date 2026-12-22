@@ -398,6 +398,7 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
         "host": host.to_dict() if hasattr(host, "to_dict") else vars(host),
         "dataset": dataset.provenance.to_dict(),
         "models": {}, "warnings": warnings,
+        "limit": limit,  # the first N cases only: the dashboard refuses such runs
     }
     rows: list[dict[str, Any]] = []
     try:

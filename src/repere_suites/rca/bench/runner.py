@@ -32,6 +32,7 @@ Output, under ``$REPERE_EVAL_DATA_DIR/runs/<experiment_id>/<run_id>/`` (mode
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import os
@@ -310,8 +311,9 @@ def make_task(cfg: ExperimentConfig, cond: Condition, dataset: RCADataset, quest
     def bench_solver():
         async def solve(state: TaskState, generate: Generate) -> TaskState:
             q = state.metadata["question"]
-            rec = retriever.retrieve(q["question"], k=k,
-                                     expert_ids=expert.get(q["id"]) if cond.retrieval == "expert" else None)
+            # Atlas retrieval is a blocking HTTP call (up to 30 s): off the event loop
+            rec = await asyncio.to_thread(retriever.retrieve, q["question"], k=k,
+                                          expert_ids=expert.get(q["id"]) if cond.retrieval == "expert" else None)
             # Every backend call is checked against this case's answers and all questions.
             flagged = (_leak_flags(rec, questions=questions, answer=answers[q["id"]], case_id=q["id"],
                                    index=leak_index.get(q["id"]))
@@ -684,6 +686,10 @@ def run_experiment(cfg: ExperimentConfig, *, model_override: str | None = None,
         if ep.extra.get("paid") and not cfg.allow_paid:
             raise SystemExit(f"endpoint {mname} is a paid provider; set allow_paid: true in the experiment "
                              "config deliberately (there is no command-line flag)")
+        if ep.extra.get("paid"):
+            from .endpoints import load_paid_keys
+
+            load_paid_keys()  # the key comes from .env.paid, never .env; not printed or logged
         reach: dict[str, Any] = {}
         served = None
         if ep.kind == "openai_compatible":
@@ -770,7 +776,8 @@ def run_experiment(cfg: ExperimentConfig, *, model_override: str | None = None,
         if model_info["endpoint"] == "mockllm":
             return None
         totals = {"input_tokens": tok["input_tokens"], "output_tokens": tok["output_tokens"],
-                  "input_tokens_cache_read": 0, "input_tokens_cache_write": 0}
+                  "input_tokens_cache_read": tok.get("input_tokens_cache_read", 0),
+                  "input_tokens_cache_write": tok.get("input_tokens_cache_write", 0)}
         provider = "vllm" if model_info["endpoint"] == "local" else model_info["endpoint"]
         return price_usage(totals, model_requested=f"{provider}/{model_info['model_id']}", model_reported=None,
                            price_map=price_map, allow_unverified=True,

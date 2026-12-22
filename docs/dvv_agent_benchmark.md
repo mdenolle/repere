@@ -32,9 +32,10 @@ Requirements: Linux, `bwrap` (bubblewrap, `/usr/bin/bwrap`) and `prlimit`
 enable them by default.
 
 **codameter version.** Both environments install codameter from a fixed commit
-(`pixi.toml`): `4d9c019` on branch `fix/eval-robustness` of
-Denolle-Lab/codameter. That branch carries the scoring fixes this benchmark
-needs. Once it is merged, move the pin to the release that contains it.
+(`pixi.toml`): `ef6c5a0` (v0.4.0 plus five commits) on branch `split/testbench`
+of Denolle-Lab/codameter, which moves the answer generator and scorer out to the
+private codameter-testbench. Once that branch is merged (codameter PR #60), move
+the pin to the release that contains it.
 
 ## 1. Models
 

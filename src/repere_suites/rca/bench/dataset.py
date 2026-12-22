@@ -137,6 +137,17 @@ ROOT_MANIFEST_FILES = ("validate.py",)
 UNMANIFESTED_NAMES = {"FRESH_SEED"}
 
 
+
+def _manifest_path_ok(rel: str, areas: tuple[str, ...]) -> bool:
+    """A manifest entry must be validate.py or a plain relative path inside one of the covered areas:
+    no absolute path, no "..", no backslash; anything else is never opened."""
+    if rel in ROOT_MANIFEST_FILES:  # the one covered file at the dataset root
+        return True
+    p = PurePosixPath(rel)
+    return (bool(rel) and "\\" not in rel and not p.is_absolute() and ".." not in p.parts
+            and len(p.parts) > 1 and p.parts[0] in areas)
+
+
 def _scan_covered(root: Path) -> tuple[list[Path], list[str]]:
     """Regular files the manifest covers, and the problems found on the way.
 
@@ -331,6 +342,9 @@ def validate_dataset(root: Path, *, check_hashes: bool = True) -> list[str]:
         listed = {f["path"]: f["sha256"] for f in manifest.get("files", [])}
         present = {p.relative_to(root).as_posix() for p in covered}
         for rel, sha in listed.items():
+            if not _manifest_path_ok(rel, MANIFEST_AREAS):
+                errs.append(f"manifest lists a path outside {', '.join(f'{a}/' for a in MANIFEST_AREAS)}: {rel}")
+                continue
             p = root / rel
             if p.is_symlink():
                 errs.append(f"manifest lists a symlink: {rel}")

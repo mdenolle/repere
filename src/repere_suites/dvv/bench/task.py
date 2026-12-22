@@ -25,6 +25,7 @@ list of models)::
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import math
@@ -162,7 +163,8 @@ def dvv_scorer(dataset_dir: str):
                     source, given = "file", raw
                 except Exception:  # noqa: BLE001 - no or unreadable file: grade the message
                     pass
-            res = fm.score_config_on_data(given, obs, truth["truth"], th, a["use_case"])
+            # codameter runs the whole processing chain: off the event loop, so other answers keep going
+            res = await asyncio.to_thread(fm.score_config_on_data, given, obs, truth["truth"], th, a["use_case"])
             res["answer_source"] = source
             answer = f"{source}: {json.dumps(res.get('config'))}"
         else:
@@ -173,8 +175,8 @@ def dvv_scorer(dataset_dir: str):
                 source = "file"
             except Exception:  # noqa: BLE001 - no file: fall back to a JSON array in the final message
                 source = "message"
-            res = fm.score_series_on_data(series if series is not None else text, truth["truth"],
-                                          truth["days"], th, min_coverage=sc["min_coverage"])
+            res = await asyncio.to_thread(fm.score_series_on_data, series if series is not None else text,
+                                          truth["truth"], truth["days"], th, min_coverage=sc["min_coverage"])
             res["answer_source"] = source
             answer = f"{source}: coverage {res.get('coverage')}"
         naive = a.get("naive_rms")
