@@ -26,6 +26,15 @@ needs_ev = pytest.mark.skipif(not _available(data.event_verification), reason="e
 def test_last_json_takes_the_final_object():
     assert tasks.last_json('first {"a": 1} then ```json\n{"b": {"c": 2}}\n```') == {"b": {"c": 2}}
     assert tasks.last_json("no object here") is None
+    deep = {"a": {"b": {"c": {"d": 1}}}}
+    assert tasks.last_json(f"answer: {json.dumps(deep)}") == deep  # nesting deeper than two levels
+
+
+def test_integers_are_not_truncated():
+    assert [tasks.as_int(v) for v in (4, 4.0, "4", 4.5, "four", True, None)] == [4, 4, 4, None, None, None, None]
+    t = {"n_picks": 4, "n_p_picks": None, "n_s_picks": None, "n_p_and_s_picks": None, "velocity_model": None}
+    assert tasks.score_phase_association({"n_picks": 4.9}, t)["score"] == 0.0
+    assert tasks.score_phase_association({"n_picks": "4"}, t)["score"] == 1.0
 
 
 def test_velocity_model_rules():
@@ -36,6 +45,12 @@ def test_velocity_model_rules():
     t0 = {"type": "VelocityModel0D", "p_velocity": 6.0, "s_velocity": 3.42}
     assert tasks.velocity_model_matches({"type": "VelocityModel0D", "p_velocity": 6, "s_velocity": 3.42}, t0)
     assert not tasks.velocity_model_matches({"type": "VelocityModel0D", "p_velocity": 6, "s_velocity": 3.5}, t0)
+    # the first author must open the reference: a list of candidates does not match
+    assert not tasks.velocity_model_matches({"type": "VelocityModel1D", "reference": "Smith or Hooft (2019)"}, t1)
+    assert not tasks.velocity_model_matches({"type": "VelocityModel1D", "reference": "Hooft et al. 2017, 2019"}, t1)
+    assert tasks.velocity_model_matches(
+        {"type": "VelocityModel1D", "reference": "Muenchmeyer et al. 2025"},
+        {"type": "VelocityModel1D", "reference": "Münchmeyer, Molina-Ormazabal, et al. (2025)"})
     assert tasks.velocity_model_matches(
         {"type": "VelocityModel1D", "reference": "Münchmeyer et al. 2025"},
         {"type": "VelocityModel1D", "reference": "Münchmeyer, Molina-Ormazabal, et al. (2025)"})
@@ -101,3 +116,40 @@ def test_event_verification_end_to_end_sends_four_images():
     wrong = {"verdict": "False Positive" if r["expert_label"] == "True Seismic" else "True Seismic"}
     assert _eval(task, [json.dumps(oracle)]).samples[0].scores["event_verification_scorer"].value == 1.0
     assert _eval(task, [json.dumps(wrong)]).samples[0].scores["event_verification_scorer"].value == 0.0
+
+
+@needs_pa
+def test_association_baseline_is_the_best_constant_answer():
+    from repere_suites.agentseismo.run import constant_association_baseline
+
+    b = constant_association_baseline()
+    rows = data.phase_association()
+    res = [tasks.score_phase_association(b["answer"], r["target"]) for r in rows]
+    assert b["score"] == pytest.approx(sum(x["hits"] for x in res) / sum(x["n_keys"] for x in res), abs=1e-4)
+    assert b["score"] > 0.25  # the most common settings already match about a third
+
+
+@needs_pp
+def test_pick_baseline_is_at_least_the_median_pick():
+    import statistics
+
+    from repere_suites.agentseismo.run import _pick_rows, fixed_pick_baseline
+
+    rows = _pick_rows(2000)
+    med = {"p_sample": statistics.median(r["p_arrival_sample"] for r in rows),
+           "s_sample": statistics.median(r["s_arrival_sample"] for r in rows)}
+    med_score = statistics.fmean(tasks.score_picks(med, r)["score"] for r in rows)
+    assert fixed_pick_baseline(2000)["score"] >= med_score - 1e-9
+
+
+@needs_ev
+def test_failed_answer_keeps_its_class():
+    from types import SimpleNamespace
+
+    from repere_suites.agentseismo.run import rows_from_log
+
+    _, rows = data.event_verification()
+    smp = SimpleNamespace(id=rows[0]["event_uid"], epoch=1, scores=None, metadata={}, model_usage={},
+                          total_time=1.0, error=SimpleNamespace(message="server error"))
+    (r,) = rows_from_log(SimpleNamespace(samples=[smp]), model="m", task="event_verification")
+    assert r["label"] == rows[0]["expert_label"] and r["score"] == 0.0

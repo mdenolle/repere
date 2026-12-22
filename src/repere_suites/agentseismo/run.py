@@ -8,12 +8,13 @@ file, and its server is stopped before the next one starts. Text-only models
 The run directory gets ``run.json`` (provenance), ``results.jsonl`` (one row per
 question and repeat) and ``summary.csv`` (one row per model and task, with a
 95 % interval and the task's skill score: 0 = no better than a trivial answer,
-1 = every answer right). Rows carry reference answers: the directory is created
+1 = every answer right, below 0 = worse than the trivial answer). Rows carry reference answers: the directory is created
 private (0700) under $REPERE_EVAL_DATA_DIR, outside the git tree.
 
     pixi run -e rca python -m repere_suites.agentseismo.run config/agentseismo/catalog_pilot.yaml
     pixi run -e rca python -m repere_suites.agentseismo.run config/agentseismo/catalog_pilot.yaml \
         --models qwen3.5-9b --limit 5
+    pixi run -e rca python -m repere_suites.agentseismo.run --rescore $REPERE_EVAL_DATA_DIR/runs/agentseismo/<run>
 """
 from __future__ import annotations
 
@@ -73,29 +74,83 @@ def load_config(path: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # trivial answers and skill
 # ---------------------------------------------------------------------------
-def fixed_pick_baseline(window_length_samples: int | None) -> dict[str, Any]:
-    """Score of the best single fixed pick: the median true P and S sample over the questions.
-    A model that cannot read the image can at best learn where arrivals usually sit."""
+def _pick_rows(window_length_samples: int | None, ids: set[str] | None = None) -> list[dict[str, Any]]:
     _, rows = data.phase_picking()
     rows = [r for r in rows if not window_length_samples or r["window_length_samples"] == window_length_samples]
-    p = round(statistics.median(r["p_arrival_sample"] for r in rows))
-    s = round(statistics.median(r["s_arrival_sample"] for r in rows))
-    score = statistics.fmean(tasks.score_picks({"p_sample": p, "s_sample": s}, r)["score"] for r in rows)
-    return {"kind": "same pick every time", "p_sample": p, "s_sample": s, "score": round(score, 4)}
+    return [r for r in rows if ids is None or _pick_id(r) in ids]
+
+
+def _pick_id(r: dict[str, Any]) -> str:
+    return r["file_name"].split("/")[-1].removesuffix(".png")
+
+
+def fixed_pick_baseline(window_length_samples: int | None, ids: set[str] | None = None) -> dict[str, Any]:
+    """Score of the best single fixed pick over the questions asked: the P sample and the S sample
+    that, given every time, would land within the tolerance most often. A model that cannot read
+    the image can at best learn where arrivals usually sit."""
+    rows = _pick_rows(window_length_samples, ids)
+    best: dict[str, tuple[int, float]] = {}
+    for ph in ("p", "s"):
+        tol = [(r[f"{ph}_arrival_sample"], tasks.PICK_TOL_S * float(r["sampling_rate_hz"])) for r in rows]
+        lo, hi = int(min(t for t, _ in tol)), int(max(t for t, _ in tol))
+        best[ph] = max(((x, statistics.fmean(abs(x - t) <= w for t, w in tol)) for x in range(lo, hi + 1)),
+                       key=lambda c: c[1])
+    score = (best["p"][1] + best["s"][1]) / 2
+    return {"kind": "best fixed pick", "p_sample": best["p"][0], "s_sample": best["s"][0],
+            "n_questions": len(rows), "score": round(score, 4)}
+
+
+def constant_association_baseline(ids: set[str] | None = None) -> dict[str, Any]:
+    """Score of the best single answer given for every region: for each parameter, the value that
+    matches the most published settings. Pooled as the task is (matches over all reported
+    parameters)."""
+    rows = [r for r in data.phase_association() if ids is None or r["id"] in ids]
+    answer: dict[str, Any] = {}
+    for k in tasks.PA_KEYS:
+        cands = [r["target"][k] for r in rows if r["target"].get(k) is not None]
+        if not cands:
+            answer[k] = None
+            continue
+        def hits(c: Any, k: str = k, cands: list[Any] = cands) -> int:
+            return sum(tasks.score_phase_association({k: c}, {k: t})["hits"] for t in cands)
+        answer[k] = max(cands, key=hits)
+    res = [tasks.score_phase_association(answer, r["target"]) for r in rows]
+    score = sum(x["hits"] for x in res) / max(1, sum(x["n_keys"] for x in res))
+    return {"kind": "best constant answer", "answer": answer, "n_questions": len(rows), "score": round(score, 4)}
+
+
+def baselines_for(task_cfg: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
+    """Each task's trivial answer, computed on the questions that were asked (all of them before a run)."""
+    def ids(t: str) -> set[str] | None:
+        return None if rows is None else {r["sample_id"] for r in rows if r["task"] == t} or None
+
+    out: dict[str, dict[str, Any]] = {}
+    if "phase_association" in task_cfg:
+        out["phase_association"] = constant_association_baseline(ids("phase_association"))
+    if "event_verification" in task_cfg:
+        out["event_verification"] = {"kind": "same verdict every time", "score": 0.5}
+    if "phase_picking" in task_cfg:
+        out["phase_picking"] = fixed_pick_baseline((task_cfg["phase_picking"] or {}).get("window_length_samples"),
+                                                   ids("phase_picking"))
+    return out
 
 
 def raw_metric(task: str, qs: list[dict[str, Any]]) -> float:
-    """The task's headline number over per-question means (repeats averaged first)."""
-    if task == "event_verification":  # balanced accuracy
+    """The task's headline number over per-question means (repeats averaged first): balanced
+    accuracy for event verification, matches pooled over parameters for phase association
+    (each question weighs its number of reported parameters), the mean otherwise."""
+    if task == "event_verification":
         by: dict[str, list[float]] = {}
         for q in qs:
             by.setdefault(q["label"], []).append(q["value"])
         return statistics.fmean(statistics.fmean(v) for v in by.values())
-    return statistics.fmean(q["value"] for q in qs)
+    w = [float(q.get("weight") or 1.0) for q in qs]
+    return sum(wi * q["value"] for wi, q in zip(w, qs, strict=True)) / sum(w)
 
 
 def skill(task: str, raw: float, baseline: float) -> float:
-    return max(0.0, (raw - baseline) / (1.0 - baseline)) if baseline < 1 else 0.0
+    """0 = the trivial answer, 1 = every answer right; negative = worse than the trivial answer."""
+    return (raw - baseline) / (1.0 - baseline) if baseline < 1 else 0.0
 
 
 def interval(task: str, qs: list[dict[str, Any]], baseline: float, seed: int = 0) -> tuple[float, float]:
@@ -120,6 +175,12 @@ def interval(task: str, qs: list[dict[str, Any]], baseline: float, seed: int = 0
 # rows and summary
 # ---------------------------------------------------------------------------
 def rows_from_log(log: Any, *, model: str, task: str) -> list[dict[str, Any]]:
+    labels: dict[str, str] = {}
+    n_keys: dict[str, int] = {}
+    if task == "event_verification":  # from the dataset, so a failed answer keeps its class
+        labels = {r["event_uid"]: r["expert_label"] for r in data.event_verification()[1]}
+    if task == "phase_association":
+        n_keys = {r["id"]: sum(r["target"].get(k) is not None for k in tasks.PA_KEYS) for r in data.phase_association()}
     out = []
     for s in log.samples or []:
         sc = next(iter((s.scores or {}).values()), None)
@@ -129,7 +190,8 @@ def rows_from_log(log: Any, *, model: str, task: str) -> list[dict[str, Any]]:
             "schema": RESULT_SCHEMA, "model": model, "task": task, "sample_id": str(s.id), "epoch": s.epoch,
             "score": float(sc.value) if sc is not None else 0.0,
             "cluster": str((s.metadata or {}).get("source_event_id") or s.id),
-            "label": str(md.get("expert_label")) if task == "event_verification" else None,
+            "label": labels.get(str(s.id)) if task == "event_verification" else None,
+            "weight": n_keys.get(str(s.id)) if task == "phase_association" else None,
             "images_sent": (s.metadata or {}).get("images_sent"),
             "answered": md.get("reason") != "unparseable" and sc is not None,
             "wall_clock_s": s.total_time,
@@ -161,13 +223,19 @@ def _usd(model: str, rs: list[dict[str, Any]]) -> float | None:
     return None if usd is None else round(usd, 5)
 
 
+def _hit(rs: list[dict[str, Any]], label: str) -> float | None:
+    v = [r["score"] for r in rs if r.get("label") == label]
+    return round(statistics.fmean(v), 4) if v else None
+
+
 def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[dict[str, Any]]:
     out = []
     for (model, task) in sorted({(r["model"], r["task"]) for r in rows}):
         rs = [r for r in rows if r["model"] == model and r["task"] == task]
         per_q: dict[str, dict[str, Any]] = {}
         for r in rs:
-            q = per_q.setdefault(r["sample_id"], {"cluster": r["cluster"], "label": r["label"], "v": []})
+            q = per_q.setdefault(r["sample_id"], {"cluster": r["cluster"], "label": r.get("label"),
+                                                  "weight": r.get("weight"), "v": []})
             q["v"].append(r["score"])
         qs = [{**q, "value": statistics.fmean(q["v"])} for q in per_q.values()]
         b = baselines.get(task, 0.0)
@@ -178,7 +246,10 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
         out.append({"model": model, "task": task, "n_questions": len(qs), "n_clusters": len({q["cluster"] for q in qs}),
                     "epochs": epochs, "raw": round(raw, 4), "baseline": b, "skill": round(skill(task, raw, b), 4),
                     "skill_lo": round(lo, 4), "skill_hi": round(hi, 4),
-                    "success": round(statistics.fmean(r["score"] >= 0.999 for r in rs), 4),
+                    # every part right; for a one-part answer (a verdict) it is the plain accuracy, so not shown
+                    "success": None if task == "event_verification" else round(
+                        statistics.fmean(r["score"] >= 0.999 for r in rs), 4),
+                    "hit_real": _hit(rs, "True Seismic"), "hit_false": _hit(rs, "False Positive"),
                     "agreement": round(statistics.fmean(len(set(q["v"])) == 1 for q in qs), 4) if epochs > 1 else None,
                     "answered": round(statistics.fmean(bool(r.get("answered", True)) for r in rs), 4),
                     "input_tokens_mean": round(statistics.fmean(r["input_tokens"] for r in rs), 1),
@@ -193,10 +264,12 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
 
 
 def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]) -> None:
-    (run_dir / "run.json").write_text(json.dumps(run, indent=1, default=str) + "\n")
     with open(run_dir / "results.jsonl", "w") as fh:
         for r in rows:
             fh.write(json.dumps(r, default=str) + "\n")
+    if rows:
+        run["baselines"] = baselines_for(run["config"]["tasks"], rows)
+    (run_dir / "run.json").write_text(json.dumps(run, indent=1, default=str) + "\n")
     summ = summarize(rows, {t: b["score"] for t, b in run["baselines"].items()}) if rows else []
     if summ:
         with open(run_dir / "summary.csv", "w", newline="") as fh:
@@ -258,10 +331,7 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
     (run_dir / "logs").mkdir(mode=0o700)
     warnings: list[str] = []
     task_cfg = cfg["tasks"]
-    baselines: dict[str, dict[str, Any]] = {"phase_association": {"kind": "none", "score": 0.0},
-                                            "event_verification": {"kind": "same verdict every time", "score": 0.5}}
-    if "phase_picking" in task_cfg:
-        baselines["phase_picking"] = fixed_pick_baseline((task_cfg["phase_picking"] or {}).get("window_length_samples"))
+    baselines = baselines_for(task_cfg)
     run: dict[str, Any] = {
         "schema": RESULT_SCHEMA, "suite": "agentseismo", "category": cfg.get("category"),
         "experiment_id": cfg.get("experiment_id", "agentseismo"), "run_id": run_id, "started_at": _now(),
@@ -337,14 +407,82 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
     return run_dir
 
 
+# ---------------------------------------------------------------------------
+# rescoring a finished run from its logs
+# ---------------------------------------------------------------------------
+def _rescore_sample(task: str, s: Any) -> Any:
+    """Score one logged answer with the current scorer (the answer is the final message, as in a run)."""
+    from inspect_ai.scorer import Score
+
+    pred = tasks.last_json(s.output.completion if s.output else "")
+    if task == "phase_association":
+        res = tasks.score_phase_association(pred, {r["id"]: r["target"] for r in data.phase_association()}[str(s.id)])
+    elif task == "phase_picking":
+        res = tasks.score_picks(pred, {r["file_name"]: r for r in data.phase_picking()[1]}[s.metadata["file_name"]])
+    else:
+        res = tasks.score_verdict(pred, {r["event_uid"]: r for r in data.event_verification()[1]}[str(s.id)])
+    return Score(value=res["score"], answer=json.dumps(pred)[:500] if pred else None, metadata=res)
+
+
+def rescore(run_dir: Path) -> Path:
+    """Rescore every answer of a run with the current scorers and baselines; the previous
+    results.jsonl and summary.csv are kept once, with a .before-rescore suffix."""
+    from inspect_ai.log import list_eval_logs, read_eval_log
+
+    from repere_suites.dvv.bench.run import load_api_profiles
+
+    run_dir = Path(run_dir)
+    run_json = run_dir / "run.json"
+    run: dict[str, Any] = json.loads(run_json.read_text()) if run_json.is_file() else {
+        "schema": RESULT_SCHEMA, "suite": "agentseismo", "run_id": run_dir.name, "datasets": data.PINS,
+        "models": {}, "harness": {}, "limit": None, "config": {"tasks": {}},
+        "note": "run made before the AgentSeismo runner; run.json rebuilt from its logs"}
+    by_id = {p["hf_id"]: n for n, p in serve.load_profiles().items()}
+    by_id.update({p["inspect_id"]: n for n, p in load_api_profiles().items()})
+    by_id.update({e["hf_id"]: n for n, e in (run.get("models") or {}).items() if e.get("hf_id")})
+    rows: list[dict[str, Any]] = []
+    run["limit"] = None  # recomputed from the logs: set only when questions were left out
+    for f in sorted(list_eval_logs(str(run_dir / "logs")), key=lambda f: f.name):
+        lg = read_eval_log(f)
+        task = lg.eval.task.split("/")[-1].removeprefix("agentseismo_").removesuffix("_no_tools").removesuffix("_agent")
+        model = by_id.get(lg.eval.model.removeprefix("openai-api/local/"), by_id.get(lg.eval.model, lg.eval.model))
+        run["config"]["tasks"].setdefault(task, dict(lg.eval.task_args or {}) or None)
+        run["models"].setdefault(model, {"hf_id": lg.eval.model, "skipped_tasks": {}})
+        lim = lg.eval.config.limit if lg.eval.config else None
+        if isinstance(lim, int) and lg.eval.dataset.samples and lim < lg.eval.dataset.samples:
+            run["limit"] = lim  # the run left questions out
+        for smp in lg.samples or []:
+            smp.scores = {"rescored": _rescore_sample(task, smp)}
+        new = rows_from_log(lg, model=model, task=task)
+        if task == "phase_picking":
+            ev = {_pick_id(r): r for r in data.phase_picking()[1]}
+            for r in new:
+                r["cluster"] = ev[r["sample_id"]]["source_event_id"]
+        rows = [r for r in rows if (r["model"], r["task"]) != (model, task)] + new  # a later log replaces an earlier one
+    for name in ("results.jsonl", "summary.csv"):
+        keep = run_dir / f"{name}.before-rescore"
+        if (run_dir / name).is_file() and not keep.exists():  # the first rescore keeps the original
+            (run_dir / name).replace(keep)
+    run["rescored_at"] = _now()
+    write_outputs(run_dir, run, rows)
+    print(f"[rescore] {len(rows)} answers in {run_dir}", flush=True)
+    return run_dir
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("config", type=Path)
+    ap.add_argument("config", type=Path, nargs="?")
+    ap.add_argument("--rescore", type=Path, metavar="RUN_DIR", help="rescore a finished run from its logs and stop")
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--limit", type=int, help="first N questions of each task only (a quick check)")
     ap.add_argument("--epochs", type=int, help="repeats of each question (overrides the experiment file)")
     ap.add_argument("--allow-paid", action="store_true", help="allow hosted models, which are billed per token")
     a = ap.parse_args(argv)
+    if a.rescore:
+        rescore(a.rescore)
+        return 0
+    if not a.config:
+        ap.error("give an experiment file, or --rescore RUN_DIR")
     cfg = load_config(a.config)
     if a.epochs:
         cfg["epochs"] = a.epochs

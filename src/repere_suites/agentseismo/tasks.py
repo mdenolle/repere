@@ -2,7 +2,7 @@
 
 The prompts here are Repère's own: AgentSeismo's original prompts were not
 available. Scores follow each dataset card where the card defines one
-(phase association: exact match per parameter). Where it does not, the rule is
+(phase association: exact matches pooled over every reported parameter). Where it does not, the rule is
 Repère's and stated in the scorer. Integrity is unchanged from the dv/v suite:
 the answer is read from the model's final message only.
 
@@ -33,15 +33,21 @@ SYSTEM = ("You are an experienced observational seismologist. Answer from your k
 
 
 def last_json(text: str) -> dict[str, Any] | None:
-    """The last JSON object in a reply (fenced or bare); None when there is none."""
-    for m in reversed(list(re.finditer(r"\{(?:[^{}]|\{[^{}]*\})*\}", text or "", re.S))):
+    """The last JSON object in a reply (fenced or bare, nested to any depth); None when there is none.
+
+    Every "{" is tried as the start of an object; the object that ends last wins, and of
+    those the outermost, so a nested value is never taken for the answer."""
+    text = text or ""
+    dec = json.JSONDecoder()
+    best: tuple[int, int, dict[str, Any]] | None = None
+    for m in re.finditer(r"\{", text):
         try:
-            v = json.loads(m.group(0))
-            if isinstance(v, dict):
-                return v
+            v, end = dec.raw_decode(text, m.start())
         except json.JSONDecodeError:
             continue
-    return None
+        if isinstance(v, dict) and (best is None or end > best[1]):
+            best = (m.start(), end, v)
+    return best[2] if best else None
 
 
 # ---------------------------------------------------------------------------
@@ -73,11 +79,19 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
+def _spellings(s: str) -> set[str]:
+    """A name with and without German umlaut transliteration: Münchmeyer = Munchmeyer = Muenchmeyer."""
+    s = s or ""
+    de = s.translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"}))
+    return {_norm(s), _norm(de)}
+
+
 def velocity_model_matches(pred: Any, target: dict[str, Any]) -> bool:
     """Card rule: same type, and the same velocities (0D) or the same published model (1D).
 
-    For 1D the published model is matched by the first author's surname and the year,
-    so "Hooft et al. (2019)" and "Hooft, Nomikou et al. 2019" agree.
+    For 1D the published model is matched by the first author's surname, which must open
+    the predicted reference, and the year, so "Hooft et al. (2019)" and "Hooft, Nomikou
+    et al. 2019" agree, while a list of several candidate authors does not.
     """
     if not isinstance(pred, dict) or pred.get("type") != target["type"]:
         return False
@@ -86,10 +100,28 @@ def velocity_model_matches(pred: Any, target: dict[str, Any]) -> bool:
             return all(abs(float(pred[k]) - float(target[k])) < 1e-6 for k in ("p_velocity", "s_velocity"))
         except (KeyError, TypeError, ValueError):
             return False
-    ref, got = _norm(target.get("reference") or ""), _norm(str(pred.get("reference") or ""))
-    surname = ref.split()[0] if ref else ""
-    year = re.findall(r"\b(1[89]\d\d|20\d\d)\b", ref)
-    return bool(surname) and surname in got.split() and all(y in got for y in year)
+    ref = target.get("reference") or ""
+    got = str(pred.get("reference") or "")
+    year = re.findall(r"\b(1[89]\d\d|20\d\d)\b", _norm(ref))
+    got_years = re.findall(r"\b(1[89]\d\d|20\d\d)\b", _norm(got))
+    if not year or sorted(set(got_years)) != sorted(set(year)):
+        return False
+    surnames = {f.split()[0] for f in _spellings(ref) if f}
+    firsts = {f.split()[0] for f in _spellings(got) if f}
+    return bool(surnames & firsts)
+
+
+def as_int(v: Any) -> int | None:
+    """An integer answer, or None: 4, 4.0 and "4" count; 4.5, "four", true and null do not."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return int(v) if v.is_integer() else None
+    if isinstance(v, str) and re.fullmatch(r"\s*-?\d+\s*", v):
+        return int(v)
+    return None
 
 
 def score_phase_association(pred: dict[str, Any] | None, target: dict[str, Any]) -> dict[str, Any]:
@@ -101,11 +133,10 @@ def score_phase_association(pred: dict[str, Any] | None, target: dict[str, Any])
         elif k == "velocity_model":
             per[k] = velocity_model_matches(pred[k], target[k])
         else:
-            try:
-                per[k] = int(pred[k]) == int(target[k])
-            except (TypeError, ValueError):
-                per[k] = False
+            per[k] = as_int(pred[k]) is not None and as_int(pred[k]) == as_int(target[k])
+    # hits and n_keys let a run pool the matches over all questions, as the dataset card scores them
     return {"score": sum(per.values()) / len(keys) if keys else 0.0, "per_key": per,
+            "hits": sum(per.values()), "n_keys": len(keys),
             "reason": None if pred is not None else "unparseable"}
 
 

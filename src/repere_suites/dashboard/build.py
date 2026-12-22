@@ -1,10 +1,15 @@
 """Build the Repère leaderboard: one table, every task, grouped by category.
 
 Scores are skills on a 0 to 100 scale: 0 = no better than the task's trivial answer,
-100 = every answer right (dv/v: as good as careful processing of clean data). A
-category's score is the mean of its counted tasks; the average is the mean over the
-categories that have results, so each category weighs the same. A model with a task
-it cannot attempt (a text-only model on an image task) gets no category score there.
+100 = every answer right (dv/v: as good as the textbook codameter recipe on clean
+data), below 0 = worse than the trivial answer. A category's score is the mean of its
+counted tasks; the average is the mean over the categories that are running, and a
+model needs a score in each, so each category weighs the same. A model with a task it
+cannot attempt (a text-only model on an image task) gets no category score there.
+
+Runs that left questions out (--limit) are refused. When several runs hold the same
+model, the run given last wins, in both suites. AgentSeismo runs are read from their
+summary.csv; rescore an old run first (python -m repere_suites.agentseismo.run --rescore).
 
     pixi run -e rca python -m repere_suites.dashboard.build \\
         --dvv $REPERE_EVAL_DATA_DIR/runs/dvv-agent/<run> \\
@@ -70,6 +75,8 @@ def _models_meta() -> dict[str, dict[str, Any]]:
 
 
 def dvv_cells(run_dirs: list[Path], tasks: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    for d in run_dirs:
+        _refuse_partial(d)
     board = collect_many(run_dirs)
     cells: dict[str, dict[str, Any]] = {}
     for m in board["models"]:
@@ -90,33 +97,12 @@ def dvv_cells(run_dirs: list[Path], tasks: list[dict[str, Any]]) -> tuple[dict[s
     return cells, prov
 
 
-def _summary_from_logs(run_dir: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """For a run made before the AgentSeismo runner existed (logs only): score it the same way."""
-    from inspect_ai.log import list_eval_logs, read_eval_log
-
-    from repere_suites.agentseismo import data
-    from repere_suites.agentseismo.run import fixed_pick_baseline, rows_from_log, summarize
-
-    by_hf = {p["hf_id"]: n for n, p in serve.load_profiles().items()}
-    rows: list[dict[str, Any]] = []
-    window = None
-    for f in list_eval_logs(str(run_dir / "logs")):
-        lg = read_eval_log(f)
-        task = lg.eval.task.split("/")[-1].removeprefix("agentseismo_").removesuffix("_no_tools")
-        model = by_hf.get(lg.eval.model.removeprefix("openai-api/local/"), lg.eval.model)
-        new = rows_from_log(lg, model=model, task=task)
-        if task == "phase_picking":
-            _, prow = data.phase_picking()
-            ev = {r["file_name"].split("/")[-1].removesuffix(".png"): r for r in prow}
-            for r in new:
-                r["cluster"] = ev[r["sample_id"]]["source_event_id"]
-                window = ev[r["sample_id"]]["window_length_samples"]
-        rows.extend(new)
-    baselines = {"phase_association": {"score": 0.0}, "event_verification": {"score": 0.5},
-                 "phase_picking": fixed_pick_baseline(window)}
-    summ = summarize(rows, {t: b["score"] for t, b in baselines.items()})
-    run = {"run_id": run_dir.name, "datasets": data.PINS, "models": {}, "harness": {}, "baselines": baselines}
-    return summ, run
+def _refuse_partial(run_dir: Path) -> dict[str, Any]:
+    run = json.loads((run_dir / "run.json").read_text())
+    if run.get("limit"):
+        raise ValueError(f"{run_dir.name} answered only the first {run['limit']} questions of each task; "
+                         "the leaderboard takes complete runs only")
+    return run
 
 
 def _f(v: Any) -> float | None:
@@ -127,12 +113,12 @@ def _f(v: Any) -> float | None:
 
 
 def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    if (run_dir / "summary.csv").is_file():
-        run = json.loads((run_dir / "run.json").read_text())
-        with open(run_dir / "summary.csv") as fh:
-            summ = list(csv.DictReader(fh))
-    else:
-        summ, run = _summary_from_logs(run_dir)
+    if not (run_dir / "summary.csv").is_file():
+        raise FileNotFoundError(f"{run_dir} has no summary.csv; run "
+                                f"python -m repere_suites.agentseismo.run --rescore {run_dir}")
+    run = _refuse_partial(run_dir)
+    with open(run_dir / "summary.csv") as fh:
+        summ = list(csv.DictReader(fh))
     by_task = {t["source"]["task"]: t["id"] for t in tasks}
     cells: dict[str, dict[str, Any]] = {}
     for r in summ:
@@ -144,7 +130,10 @@ def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[
                 "m": {"success": _f(r.get("success")), "agreement": _f(r.get("agreement")),
                       "answered": _f(r.get("answered")), "tin": _f(r.get("input_tokens_mean")),
                       "tout": _f(r.get("output_tokens_mean")), "wall": _f(r.get("wall_clock_s_median")),
-                      "hours": _f(r.get("answer_time_h")), "usd": _f(r.get("usd_per_answer"))}}
+                      "hours": _f(r.get("answer_time_h")), "usd": _f(r.get("usd_per_answer")),
+                      "raw": _f(r.get("raw")), "baseline": _f(r.get("baseline")),
+                      "hit_real": _f(r.get("hit_real")), "hit_false": _f(r.get("hit_false")),
+                      "errors": _f(r.get("errors"))}}
     for m, e in (run.get("models") or {}).items():
         for t, why in (e.get("skipped_tasks") or {}).items():
             if t in by_task:
@@ -318,11 +307,13 @@ def _chart(title: str, pts: list[dict[str, Any]], *, xlabel: str, ticks: list[tu
         return (f'<figure class="chart"><figcaption>{_e(title)}</figcaption>'
                 f'<div class="empty">no results yet</div></figure>')
     lo, hi = math.log10(ticks[0][0]), math.log10(ticks[-1][0])
+    ymin = min(0.0, math.floor(min(q["y"] for q in pts) * 4) / 4)  # below 0: worse than the trivial answer
     X = lambda v: L + (math.log10(v) - lo) / (hi - lo) * (W - L - R)  # noqa: E731
-    Y = lambda v: T + (1 - v) * (H - T - B)  # noqa: E731
-    g = [f'<line x1="{L}" x2="{W - R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"/>'
-         f'<text x="{L - 6}" y="{Y(v) + 4:.1f}" class="tick" text-anchor="end">{int(v * 100)}</text>'
-         for v in (0, .25, .5, .75, 1)]
+    Y = lambda v: T + (1 - v) / (1 - ymin) * (H - T - B)  # noqa: E731
+    yt = [ymin + i * .25 for i in range(int(round((1 - ymin) / .25)) + 1)]
+    g = [f'<line x1="{L}" x2="{W - R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"{' style="stroke:#b9b4c4"' if abs(v) < 1e-9 else ""}/>'
+         f'<text x="{L - 6}" y="{Y(v) + 4:.1f}" class="tick" text-anchor="end">{round(v * 100)}</text>'
+         for v in yt]
     g += [f'<text x="{X(v):.1f}" y="{H - B + 16}" class="tick" text-anchor="middle">{_e(lbl)}</text>'
           for v, lbl in ticks]
     g.append(f'<text x="{(L + W - R) / 2:.1f}" y="{H - 4}" class="tick" text-anchor="middle">{_e(xlabel)}</text>')
@@ -406,7 +397,12 @@ def _view_charts(cats: list[dict[str, Any]], rows: list[dict[str, Any]], view: s
 METRIC_COLS = [
     ("Score", lambda c, r: _fmt(c["skill"])),
     ("95% interval", lambda c, r: f"{_fmt(c['lo'])}–{_fmt(c['hi'])}"),
+    ("Raw score", lambda c, r: _fmt(c["m"].get("raw"))),
+    ("Trivial answer", lambda c, r: _fmt(c["m"].get("baseline"))),
+    ("Questions × repeats", lambda c, r: f"{c['n']} × {c['epochs']}"),
     ("All correct", lambda c, r: _pct(c["m"].get("success"))),
+    ("Real events kept", lambda c, r: _pct(c["m"].get("hit_real"))),
+    ("False detections rejected", lambda c, r: _pct(c["m"].get("hit_false"))),
     ("Same score every repeat", lambda c, r: _pct(c["m"].get("agreement"))),
     ("Answered", lambda c, r: _pct(c["m"].get("answered"))),
     ("Tool calls", lambda c, r: _num1(c["m"].get("calls"))),
@@ -417,6 +413,7 @@ METRIC_COLS = [
     ("Total answer time (h)", lambda c, r: _num2(c["m"].get("hours"))),
     ("Cost per answer", lambda c, r: _usd(c["m"].get("usd")) if r.get("hosted") else "local GPU"),
     ("Weights in GPU memory (GB)", lambda c, r: _num1(r.get("weights_gb"))),
+    ("Failed answers", lambda c, r: "–" if c["m"].get("errors") is None else f"{c['m']['errors']:.0f}"),
     ("Integrity flags", lambda c, r: "–" if c["m"].get("flags") is None else str(c["m"]["flags"])),
 ]
 
@@ -462,8 +459,11 @@ def _metrics(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
                       f'<th>Model</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
     return (f'<label class="small">Task <select id="mtask">{opts}</select></label>{"".join(blocks)}'
             '<p class="small muted">Time is wall-clock per answer, several answers in parallel on one GPU. '
-            'Open models run on our GPU, so their cost is the answer time; hosted models are billed per token. '
-            'Robustness to noise, gaps, time shifts and amplitude changes is not measured yet: the current questions '
+            'Open models run on our GPU, so their cost is the answer time; hosted models are billed per token, '
+            'at list prices without discounts. Raw score: the task\'s own measure before the trivial answer is '
+            'taken out (phase association: matches pooled over all reported settings). All correct: share of '
+            'answers right in every part (both picks; every setting). Failed answers (server or API errors) '
+            'are scored 0. Robustness to noise, gaps, time shifts and amplitude changes is not measured yet: the current questions '
             'are clean data, and the perturbed versions come with the held-out set.</p>')
 
 
@@ -520,8 +520,9 @@ def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[st
 <meta name="claude:search" content="Leaderboard of open language models on geophysics tasks: dv/v monitoring, earthquake catalog building and observing-network questions, scored 0 to 100.">
 <style>{CSS}</style></head><body><main>
 <h1>Repère leaderboard</h1>
-<p class="muted">Open models on geophysics tasks. Scores 0–100: 0 = no better than a trivial answer, 100 = all correct.
-Each category weighs the same in the average. Best in each column in bold; hover a score for its interval.</p>
+<p class="muted">Language models on geophysics tasks. Scores: 0 = no better than a trivial answer, 100 = all correct,
+below 0 = worse than the trivial answer. Each category weighs the same in the average. Best in each column in bold;
+hover a score for its interval.</p>
 <div class="tabs">{tabs}</div>
 {''.join(tables)}
 <h2>Charts</h2>
@@ -532,8 +533,17 @@ Each category weighs the same in the average. Best in each column in bold; hover
 <ol class="notes small">{''.join(notes)}</ol>
 <p class="small muted">{' '.join(f"{_e(c['label'])}: {_e(c.get('status_note', 'not run yet'))}" for c in planned)}
  n/a: a text-only model cannot attempt an image task, so it has no score for that category.
- Category score: mean of its counted tasks. Average: mean over {len(live)} categories with results.
+ Category score: mean of its counted tasks. Average: mean over the {len(live)} running categories; a model needs a score in each.
  All questions come from public practice sets, so models may have seen them in training.</p>
+<h2>How the models were run</h2>
+<ol class="notes small">
+<li>Open models run on one GPU with vLLM: temperature 0.7, at most 4,096 output tokens per reply, thinking off.
+ Their context is 32,768 tokens; a dv/v agent that runs past it is stopped and scored 0 (4 of the open-model dv/v answers).</li>
+<li>Claude models run with the provider's default temperature and thinking off. Sonnet 5.5 writes short notes between
+ tool calls, stored encrypted in the logs; no reasoning tokens were used.</li>
+<li>Processing choice is graded on the configuration file the agent saves; its final message is used only when there is no file.</li>
+<li>Each question is asked several times (repeats); a question's score is the mean over its repeats.</li>
+</ol>
 {earlier_html}
 <h2>Runs</h2>
 <div class="wrap"><table class="small"><tbody>{prov_rows}</tbody></table></div>

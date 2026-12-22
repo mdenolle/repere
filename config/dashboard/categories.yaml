@@ -2,8 +2,9 @@
 #
 # Each category counts equally in a model's overall score, and each task counts equally
 # within its category, whatever its number of questions. A task's score is a skill:
-# 0 = no better than the trivial answer named here, 1 = every answer right (or, for dv/v,
-# as good as careful processing of clean data). Tasks marked in_score: false are shown
+# 0 = no better than the trivial answer named here, 1 = every answer right (for dv/v,
+# as good as the textbook codameter recipe on clean data), below 0 = worse than the
+# trivial answer. Tasks marked in_score: false are shown
 # but left out of the category score (a second condition of a task already counted).
 #
 #   pixi run -e rca python -m repere_suites.dashboard.build --help
@@ -21,7 +22,7 @@ categories:
       task_type: dvv_series
     mode: Agent (Python, codameter)
     does: Daily dv/v from noise cross-correlations of one station pair.
-    score: RMS misfit to the true dv/v; 0 = reporting no change, 100 = careful processing of clean data.
+    score: RMS misfit to the true dv/v; 100 = as small as the textbook codameter recipe on clean data, 0 = as large as reporting no change.
   - id: dvv_params
     label: Processing choice
     suite: dvv
@@ -30,7 +31,7 @@ categories:
       task_type: param_recommendation
     mode: Agent (Python, codameter)
     does: Choose filter band, coda window, reference and smoothing; Repère runs codameter with them.
-    score: RMS misfit of the resulting dv/v, scaled as above.
+    score: RMS misfit of the resulting dv/v; 100 = as small as the textbook recipe on clean data, 0 = six times larger (at least 0.3 % RMS), or as large as processing the wrong depth range.
   - id: dvv_params_notools
     label: Processing choice, no tools
     suite: dvv
@@ -40,7 +41,7 @@ categories:
     in_score: false
     mode: No tools
     does: Same as processing choice, without running anything.
-    score: Scaled as above. Not counted in the category.
+    score: As processing choice. Not counted in the category.
 - id: earthquake_catalog_building
   label: Earthquake catalog building
   color: '#1b7f79'
@@ -53,7 +54,7 @@ categories:
       task: phase_picking
     mode: Image, no tools
     does: Pick P and S on a three-component seismogram image (20 s, 100 Hz).
-    score: Picks within 0.5 s of the analyst; 0 = the best fixed pick.
+    score: Share of P and S picks within 0.5 s of the analyst; 0 = the same pick for every seismogram, placed where it lands most often.
   - id: event_verification
     label: Event verification from figures
     suite: agentseismo
@@ -61,7 +62,7 @@ categories:
       task: event_verification
     mode: 4 images, no tools
     does: Real event or false detection, from a map and three moveout plots.
-    score: Balanced accuracy; 0 = the same verdict every time.
+    score: Balanced accuracy (mean of the hit rates on real events and on false detections); 0 = the same verdict every time. The event type is not scored.
   - id: phase_association
     label: Associator settings
     suite: agentseismo
@@ -69,7 +70,7 @@ categories:
       task: phase_association
     mode: Text, no tools
     does: PyOcto minimum pick counts and velocity model for a published study region.
-    score: Share of the study's settings matched exactly.
+    score: Share of the study's settings matched exactly, pooled over all regions; 0 = the same settings for every region, the most common ones.
 - id: geophysical_observing_networks
   label: Geophysical observing networks
   color: '#2f6fb2'

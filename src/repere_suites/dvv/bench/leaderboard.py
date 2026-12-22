@@ -186,8 +186,9 @@ def collect_many(run_dirs: list[Path]) -> dict[str, Any]:
         if (p["dataset"].get("revision"), p["dataset"].get("sha256")) != (
                 base["dataset"].get("revision"), base["dataset"].get("sha256")):
             raise ValueError(f"run {p['run_id']} used a different dataset; boards must not mix them")
-        seen = {m["id"] for m in base["models"]}
-        base["models"] = base["models"] + [m for m in p["models"] if m["id"] not in seen]
+        # a later run replaces an earlier one for the same model (as on the Repère dashboard)
+        later = {m["id"] for m in p["models"]}
+        base["models"] = [m for m in base["models"] if m["id"] not in later] + p["models"]
         base["planned"] = base["planned"] + [m for m in p["planned"] if m not in base["planned"]]
         base["done"] = base["done"] + [m for m in p["done"] if m not in base["done"]]
         base["skipped"] = {**base["skipped"], **p["skipped"]}
