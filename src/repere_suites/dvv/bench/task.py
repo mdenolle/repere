@@ -212,7 +212,8 @@ def make_task(dataset_dir: str, *, condition: str = "agent", task_type: str = "d
                     scorer=dvv_scorer(str(dataset_dir)), name=f"dvv_{task_type}_{condition}")
     tools = [budgeted(python(timeout=tool_timeout_s), "python", max_tool_calls),
              budgeted(bash(timeout=tool_timeout_s), "bash", max_tool_calls)]
-    tools.append(answer_file_check(task_type))
+    # the check counts toward the same budget: the prompt promises a limit on all tool calls
+    tools.append(budgeted(answer_file_check(task_type), "answer_file_check", max_tool_calls))
     agent = react(name="seismologist", prompt=SYSTEM, tools=tools,
                   submit=AgentSubmit(name="submit", description="Hand in your final answer."))
     return Task(dataset=data, solver=agent, scorer=dvv_scorer(str(dataset_dir)),

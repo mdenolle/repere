@@ -318,8 +318,9 @@ def make_task(cfg: ExperimentConfig, cond: Condition, dataset: RCADataset, quest
             flagged = (_leak_flags(rec, questions=questions, answer=answers[q["id"]], case_id=q["id"],
                                    index=leak_index.get(q["id"]))
                        if cond.retrieval != "none" else [])
-            parts, prompt_text, _ = build_user_content(
-                dataset, q, rec.evidence_block(), vision=vision, tools=cond.tools)
+            # reading the attached files (CSV, MiniSEED, StationXML, PDF, ...) is blocking work too
+            parts, prompt_text, _ = await asyncio.to_thread(
+                build_user_content, dataset, q, rec.evidence_block(), vision=vision, tools=cond.tools)
             system = SYSTEM_PROMPT + (TOOLS_ADDENDUM if cond.tools else "")
             state.messages = [ChatMessageSystem(content=system), ChatMessageUser(content=parts)]
             state.store.set("retrieval", {**rec.to_dict(), "leak_flags": flagged})

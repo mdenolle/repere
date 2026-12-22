@@ -145,7 +145,7 @@ def _outside_runs() -> list[int]:
     return pids
 
 
-def _run(job: dict[str, Any]) -> tuple[int, str | None]:
+def _run(job: dict[str, Any], on_start: Any = None) -> tuple[int, str | None]:
     d = qdir()
     log = d / "logs" / f"{job['id']}.log"
     cmd = [sys.executable, "-u", "-m", RUNNERS[suite_of(REPO / job["config"])], job["config"],
@@ -160,9 +160,51 @@ def _run(job: dict[str, Any]) -> tuple[int, str | None]:
     with open(log, "w") as fh:
         fh.write(f"[queue] {_now()} start {job['id']}: {' '.join(cmd[3:])}\n")
         fh.flush()
-        rc = subprocess.run(cmd, cwd=REPO, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
-    m = re.findall(r"\[run\] wrote \d+ rows to (\S+)", log.read_text())
-    return rc, (m[-1] if m else None)
+        proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=fh, stderr=subprocess.STDOUT)
+        if on_start:
+            on_start(proc.pid)
+        rc = proc.wait()
+    return rc, _run_dir_from_log(log)
+
+
+def _run_dir_from_log(log: Path) -> str | None:
+    try:
+        m = re.findall(r"\[run\] wrote \d+ rows to (\S+)", log.read_text())
+    except OSError:
+        return None
+    return m[-1] if m else None
+
+
+def _job_alive(job: dict[str, Any]) -> bool:
+    """True when the job's runner process still exists (it can outlive a killed worker)."""
+    pid = job.get("pid")
+    if not pid:
+        return False
+    try:
+        return f"REPERE_QUEUE_JOB={job['id']}".encode() in Path(f"/proc/{pid}/environ").read_bytes()
+    except OSError:
+        return False
+
+
+def _reconcile(lane: str) -> None:
+    """Jobs left in running/ by a worker that stopped (crash, kill, reboot). None is retried:
+    a hosted job would be billed twice. A runner that is still going is waited for first,
+    so two jobs never share a lane; then the job is filed under failed/ with the reason."""
+    d = qdir()
+    for job in [j for j in _jobs("running") if j["lane"] == lane]:
+        if _job_alive(job):
+            print(f"[queue] {_now()} {job['id']} still running without its worker (pid {job['pid']}); waiting",
+                  flush=True)
+            while _job_alive(job):
+                time.sleep(POLL_S)
+            why = "its worker stopped; the runner went on and finished (exit code not seen): check the run"
+        else:
+            why = "interrupted: the worker or host stopped while it ran; not retried (queue it again if needed)"
+        job.update(finished_at=_now(), exit_code=None, interrupted=why,
+                   run_dir=_run_dir_from_log(d / "logs" / f"{job['id']}.log"))
+        _write(d / "failed" / f"{job['id']}.json", job)
+        (d / "running" / f"{job['id']}.json").unlink(missing_ok=True)
+        print(f"[queue] {_now()} {job['id']} -> failed ({why})", flush=True)
 
 
 def worker(lane: str, *, once: bool = False) -> None:
@@ -176,6 +218,7 @@ def worker(lane: str, *, once: bool = False) -> None:
     lock.write(str(os.getpid()))
     lock.flush()
     print(f"[queue] {lane} worker {os.getpid()} started {_now()}", flush=True)
+    _reconcile(lane)
     while True:
         pending = [j for j in _jobs("pending") if j["lane"] == lane]
         if not pending:
@@ -197,7 +240,11 @@ def worker(lane: str, *, once: bool = False) -> None:
         job["started_at"] = _now()
         _write(run_p, job)
         print(f"[queue] {_now()} running {job['id']} {job['models']}", flush=True)
-        rc, run_dir = _run(job)
+        def started(pid: int, job: dict[str, Any] = job, run_p: Path = run_p) -> None:
+            job["pid"] = pid  # lets a restarted worker tell a live runner from a dead one
+            _write(run_p, job)
+
+        rc, run_dir = _run(job, started)
         job.update(finished_at=_now(), exit_code=rc, run_dir=run_dir)
         dest = d / ("done" if rc == 0 else "failed") / f"{job['id']}.json"
         _write(dest, job)
@@ -245,7 +292,7 @@ def status(n_done: int = 5) -> str:
         lines.append(f"pending {j['id']} [{j['lane']}] {' '.join(j['models'])} x{j.get('epochs')}")
     fin = sorted(_jobs("done") + _jobs("failed"), key=lambda j: j.get("finished_at") or "")[-n_done:]
     for j in fin:
-        ok = "done  " if j.get("exit_code") == 0 else "FAILED"
+        ok = "done  " if j.get("exit_code") == 0 else ("STOPPED" if j.get("interrupted") else "FAILED")
         lines.append(f"{ok} {j['id']} [{j['lane']}] {' '.join(j['models'])} -> {j.get('run_dir')}")
     outside = _outside_runs()
     if outside:

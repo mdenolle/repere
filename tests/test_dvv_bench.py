@@ -260,7 +260,7 @@ def test_queue_add_order_and_paid_guard(tmp_path, monkeypatch):
     j2 = Q.add("config/dvv/base_cases.yaml", ["claude-haiku-5-5"], paid=True, epochs=2)
     assert (j1["lane"], j1["epochs"], j2["lane"], j2["epochs"]) == ("gpu", 3, "api", 2)
     ran = []
-    monkeypatch.setattr(Q, "_run", lambda job: (ran.append(job["id"]), (0, "/x/run"))[1])
+    monkeypatch.setattr(Q, "_run", lambda job, on_start=None: (ran.append(job["id"]), (0, "/x/run"))[1])
     monkeypatch.setattr(Q, "_outside_runs", lambda: [])
     Q.worker("api", once=True)
     Q.worker("gpu", once=True)
@@ -271,3 +271,35 @@ def test_queue_add_order_and_paid_guard(tmp_path, monkeypatch):
     monkeypatch.delenv("HF_HOME")
     with pytest.raises(SystemExit, match="HF_HOME"):
         Q.add("config/dvv/base_cases.yaml", ["qwen3.5-4b"])
+
+
+def test_queue_files_interrupted_jobs_and_waits_for_live_runners(tmp_path, monkeypatch):
+    """A job left in running/ by a stopped worker is never retried (a hosted job would be billed
+    twice): a dead runner is filed as stopped at once, a live one is waited for first."""
+    import os
+    import subprocess
+    import sys
+    import time
+
+    from repere_suites.dvv.bench import queue as Q
+
+    monkeypatch.setenv("REPERE_EVAL_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(Q, "POLL_S", 0.05)
+    d = Q.qdir()
+    dead = {"id": "dead-job", "lane": "api", "models": ["m"], "pid": 2**22 + 7}
+    Q._write(d / "running" / "dead-job.json", dead)
+    Q._reconcile("api")
+    (failed,) = Q._jobs("failed")
+    assert failed["id"] == "dead-job" and failed["exit_code"] is None and "not retried" in failed["interrupted"]
+    assert not Q._jobs("running") and "STOPPED" in Q.status()
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.6)"],
+                             env={**os.environ, "REPERE_QUEUE_JOB": "live-job"})
+    Q._write(d / "running" / "live-job.json", {"id": "live-job", "lane": "api", "models": ["m"], "pid": child.pid})
+    t0 = time.time()
+    import threading
+
+    threading.Thread(target=child.wait, daemon=True).start()  # reap it, so it leaves /proc
+    Q._reconcile("api")
+    assert time.time() - t0 >= 0.4  # waited for the runner instead of starting another job
+    assert {j["id"] for j in Q._jobs("failed")} == {"dead-job", "live-job"}
