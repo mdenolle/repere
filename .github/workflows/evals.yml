@@ -29,9 +29,7 @@ jobs:
           pixi-version: latest
           cache: true
 
-      - name: Run deterministic tests
-        run: pixi run test
-
+      # The deterministic suite runs in tests.yml on every pull request and push to main.
       - name: Run stub eval
         run: pixi run smoke-eval
 
