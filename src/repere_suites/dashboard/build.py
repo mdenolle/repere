@@ -542,7 +542,7 @@ Each category weighs the same in the average. Best in each column in bold; hover
 """
 
 
-def build(dvv: list[Path], agentseismo: Path | None, earlier: list[Path] | None, out: Path) -> Path:
+def build(dvv: list[Path], agentseismo: list[Path] | None, earlier: list[Path] | None, out: Path) -> Path:
     from datetime import datetime, timezone
 
     cats = load_registry()
@@ -555,14 +555,19 @@ def build(dvv: list[Path], agentseismo: Path | None, earlier: list[Path] | None,
     d_reps = sorted({c["epochs"] for cs in cells.values() for c in cs.values()})
     prov_rows = [("dv/v run", f"{prov_d['run']} ({len(cells)} models, {'/'.join(map(str, d_reps))} repeats)"), ("dv/v dataset", prov_d["dataset"]),
                  ("dv/v harness, codameter", f"{prov_d['harness']}, {prov_d['codameter']}")]
-    if agentseismo:
-        a_cells, prov_a = agentseismo_cells(agentseismo, by_suite["agentseismo"])
+    datasets_a = None
+    for run_a in agentseismo or []:
+        a_cells, prov_a = agentseismo_cells(run_a, by_suite["agentseismo"])
         for m, cs in a_cells.items():
-            cells.setdefault(m, {}).update(cs)
+            cells.setdefault(m, {}).update(cs)  # a later run replaces an earlier one for the same model
         reps = sorted({c["epochs"] for cs in a_cells.values() for c in cs.values() if c.get("status") == "ok"})
-        prov_rows += [("AgentSeismo run", f"{prov_a['run']} ({len(a_cells)} models, "
-                                          f"{'/'.join(map(str, reps))} repeat{'s' if reps != [1] else ''})"), ("AgentSeismo datasets", prov_a["dataset"]),
-                      ("AgentSeismo harness", prov_a["harness"])]
+        prov_rows.append(("AgentSeismo run", f"{prov_a['run']} ({', '.join(display_name(m) for m in a_cells)}; "
+                                             f"{'/'.join(map(str, reps))} repeat{'s' if reps != [1] else ''})"))
+        datasets_a = datasets_a or prov_a["dataset"]
+        if prov_a["harness"]:
+            prov_rows.append(("AgentSeismo harness", prov_a["harness"]))
+    if datasets_a:
+        prov_rows.append(("AgentSeismo datasets", datasets_a))
     meta = _models_meta()
     names = {m: display_name(m) for m in cells}
     rows = assemble(cats, cells, meta, names)
@@ -588,7 +593,7 @@ def build(dvv: list[Path], agentseismo: Path | None, earlier: list[Path] | None,
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dvv", nargs="+", type=Path, required=True, help="dv/v run(s) on the current dataset")
-    ap.add_argument("--agentseismo", type=Path, help="AgentSeismo run")
+    ap.add_argument("--agentseismo", nargs="+", type=Path, help="AgentSeismo run(s), same datasets")
     ap.add_argument("--earlier", nargs="+", type=Path, help="dv/v runs on the earlier dataset (shown apart)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
