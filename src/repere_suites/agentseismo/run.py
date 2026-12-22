@@ -133,10 +133,32 @@ def rows_from_log(log: Any, *, model: str, task: str) -> list[dict[str, Any]]:
             "images_sent": (s.metadata or {}).get("images_sent"),
             "answered": md.get("reason") != "unparseable" and sc is not None,
             "wall_clock_s": s.total_time,
-            "input_tokens": sum(u.input_tokens for u in use), "output_tokens": sum(u.output_tokens for u in use),
+            # Everything the model read: uncached input plus prompt-cache writes and reads (hosted
+            # models cache the images, which then appear only as cache writes).
+            "input_tokens": sum(u.input_tokens + (u.input_tokens_cache_write or 0) + (u.input_tokens_cache_read or 0)
+                                for u in use),
+            "input_tokens_uncached": sum(u.input_tokens for u in use),
+            "input_tokens_cache_write": sum(u.input_tokens_cache_write or 0 for u in use),
+            "input_tokens_cache_read": sum(u.input_tokens_cache_read or 0 for u in use),
+            "output_tokens": sum(u.output_tokens for u in use),
             "error": str(s.error.message)[:300] if s.error else None, "scorer": md,
         })
     return out
+
+
+def _usd(model: str, rs: list[dict[str, Any]]) -> float | None:
+    """Mean dollar cost per answer for a hosted model (None for models served here)."""
+    from repere_suites.dvv.bench.leaderboard import _api_usd
+    from repere_suites.dvv.bench.run import load_api_profiles
+
+    if model not in load_api_profiles():
+        return None
+    def mean(k: str) -> float:
+        return statistics.fmean(float(r.get(k) or 0) for r in rs)
+
+    usd, _ = _api_usd(model, mean("input_tokens_uncached") if "input_tokens_uncached" in rs[0] else mean("input_tokens"),
+                      mean("output_tokens"), mean("input_tokens_cache_read"), mean("input_tokens_cache_write"))
+    return None if usd is None else round(usd, 5)
 
 
 def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[dict[str, Any]]:
@@ -163,6 +185,7 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
                     "output_tokens_mean": round(statistics.fmean(r["output_tokens"] for r in rs), 1),
                     "input_tokens_median": statistics.median(r["input_tokens"] for r in rs),
                     "output_tokens_median": statistics.median(r["output_tokens"] for r in rs),
+                    "usd_per_answer": _usd(model, rs),
                     "wall_clock_s_median": round(statistics.median(walls), 2) if walls else None,
                     "answer_time_h": round(sum(walls) / 3600, 4) if walls else None,
                     "errors": sum(1 for r in rs if r["error"])})
@@ -185,17 +208,49 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
 # ---------------------------------------------------------------------------
 # the sweep
 # ---------------------------------------------------------------------------
-def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limit: int | None = None) -> Path:
+def _evaluate(name: str, model: Any, todo: list[str], cfg: dict[str, Any], run_dir: Path, limit: int | None,
+              entry: dict[str, Any], rows: list[dict[str, Any]], run: dict[str, Any], gpus: str | None) -> None:
     from inspect_ai import eval as inspect_eval
+
+    from repere_suites.dvv.bench.run import _NoGPU
+
+    for t in todo:
+        task = TASKS[t](**(cfg["tasks"][t] or {}))
+        print(f"[run] {name} · {t}: {len(task.dataset)} questions × {cfg['epochs']} repeat(s)", flush=True)
+        with (GPUSampler(gpus) if gpus else _NoGPU()) as gs:
+            logs = inspect_eval(task, model=model, epochs=cfg["epochs"], limit=limit,
+                                max_samples=cfg["max_samples"], log_dir=str(run_dir / "logs"),
+                                display="none", fail_on_error=False, score_display=False)
+        entry.setdefault("gpu", {})[t] = gs.summary()
+        new = rows_from_log(logs[0], model=name, task=t)
+        rows.extend(new)
+        print(f"[run]   mean score {statistics.fmean(r['score'] for r in new):.3f} over {len(new)} answers"
+              if new else "[run]   no answers", flush=True)
+        write_outputs(run_dir, run, rows)
+
+
+def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limit: int | None = None,
+                   allow_paid: bool = False) -> Path:
     from inspect_ai.model import GenerateConfig, get_model
+
+    from repere_suites.dvv.bench.run import load_api_profiles
 
     out_root = Path(os.path.expandvars(cfg.get("output_dir") or str(eval_data_dir() / "runs" / "agentseismo")))
     ensure_untracked_output(out_root, repo=REPO)
     profiles = serve.load_profiles()
+    api = load_api_profiles()
     names = models or list(cfg["models"])
-    unknown = [n for n in names if n not in profiles]
+    unknown = [n for n in names if n not in profiles and n not in api]
     if unknown:
-        raise KeyError(f"models not in open_models.yaml (hosted models are not wired for this suite): {unknown}")
+        raise KeyError(f"models not in open_models.yaml or api_models.yaml: {unknown}")
+    paid = [n for n in names if n in api]
+    if paid and not allow_paid:
+        raise PermissionError(f"{paid} are billed per token; pass --allow-paid to run them")
+    if paid:
+        from dotenv import load_dotenv
+
+        # The key lives in .env.paid, never .env (Inspect loads .env into every evaluation).
+        load_dotenv(REPO / ".env.paid", override=False)
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     out_root.mkdir(parents=True, exist_ok=True)
     run_dir = out_root / run_id
@@ -219,6 +274,23 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
     gen = cfg["generation"]
     try:
         for name in names:
+            if name in api:
+                spec = api[name]
+                # Current Claude models reject temperature and seed: provider defaults, thinking off,
+                # as in the dv/v suite. They read images, so every task runs.
+                entry = {"hf_id": spec["inspect_id"], "family": spec["family"], "size_b": spec.get("size_b"),
+                         "billed": True, "revision": spec["inspect_id"], "skipped_tasks": {},
+                         "generation": {"max_tokens": gen["max_tokens"], "temperature": "provider default",
+                                        "seed": None, "reasoning_effort": spec.get("reasoning_effort")}}
+                run["models"][name] = entry
+                print(f"[run] === {name} ({spec['inspect_id']}, billed per token) ===", flush=True)
+                t0 = time.time()
+                model = get_model(spec["inspect_id"], config=GenerateConfig(
+                    max_tokens=gen["max_tokens"], reasoning_effort=spec.get("reasoning_effort"),
+                    cache_prompt=False))  # one call per question: a cache write would only add cost
+                _evaluate(name, model, list(task_cfg), cfg, run_dir, limit, entry, rows, run, None)
+                entry["wall_clock_s"] = round(time.time() - t0, 1)
+                continue
             prof = dict(profiles[name])
             entry: dict[str, Any] = {"hf_id": prof["hf_id"], "family": prof["family"], "size_b": prof["size_b"],
                                      "images": prof.get("images", 0), "thinking": prof.get("thinking"),
@@ -251,23 +323,11 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
                               config=GenerateConfig(temperature=gen["temperature"], seed=gen["seed"],
                                                     max_tokens=gen["max_tokens"], extra_body=extra))
             entry["generation"] = {**gen, "extra_body": extra}
-            for t in todo:
-                task = TASKS[t](**(task_cfg[t] or {}))
-                print(f"[run] {name} · {t}: {len(task.dataset)} questions × {cfg['epochs']} repeat(s)", flush=True)
-                with GPUSampler(str(prof["gpus"])) as gs:
-                    logs = inspect_eval(task, model=model, epochs=cfg["epochs"], limit=limit,
-                                        max_samples=cfg["max_samples"], log_dir=str(run_dir / "logs"),
-                                        display="none", fail_on_error=False, score_display=False)
-                entry.setdefault("gpu", {})[t] = gs.summary()
-                new = rows_from_log(logs[0], model=name, task=t)
-                rows.extend(new)
-                print(f"[run]   mean score {statistics.fmean(r['score'] for r in new):.3f} over {len(new)} answers"
-                      if new else "[run]   no answers", flush=True)
-                write_outputs(run_dir, run, rows)
+            _evaluate(name, model, todo, cfg, run_dir, limit, entry, rows, run, str(prof["gpus"]))
             entry["wall_clock_s"] = round(time.time() - t0, 1)
             serve.stop(prof)
     finally:
-        for name in names:
+        for name in (n for n in names if n in profiles):
             p = profiles[name]
             if p["hf_id"] in serve.served_models(p):
                 serve.stop(p)
@@ -283,11 +343,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--limit", type=int, help="first N questions of each task only (a quick check)")
     ap.add_argument("--epochs", type=int, help="repeats of each question (overrides the experiment file)")
+    ap.add_argument("--allow-paid", action="store_true", help="allow hosted models, which are billed per token")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     if a.epochs:
         cfg["epochs"] = a.epochs
-    run_experiment(cfg, models=a.models, limit=a.limit)
+    run_experiment(cfg, models=a.models, limit=a.limit, allow_paid=a.allow_paid)
     return 0
 
 

@@ -144,7 +144,7 @@ def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[
                 "m": {"success": _f(r.get("success")), "agreement": _f(r.get("agreement")),
                       "answered": _f(r.get("answered")), "tin": _f(r.get("input_tokens_mean")),
                       "tout": _f(r.get("output_tokens_mean")), "wall": _f(r.get("wall_clock_s_median")),
-                      "hours": _f(r.get("answer_time_h"))}}
+                      "hours": _f(r.get("answer_time_h")), "usd": _f(r.get("usd_per_answer"))}}
     for m, e in (run.get("models") or {}).items():
         for t, why in (e.get("skipped_tasks") or {}).items():
             if t in by_task:
