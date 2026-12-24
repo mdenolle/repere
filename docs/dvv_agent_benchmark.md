@@ -32,10 +32,10 @@ Requirements: Linux, `bwrap` (bubblewrap, `/usr/bin/bwrap`) and `prlimit`
 enable them by default.
 
 **codameter version.** Both environments install codameter from a fixed commit
-(`pixi.toml`): `ef6c5a0` (v0.4.0 plus five commits) on branch `split/testbench`
-of Denolle-Lab/codameter, which moves the answer generator and scorer out to the
-private codameter-testbench. Once that branch is merged (codameter PR #60), move
-the pin to the release that contains it.
+(`pixi.toml`): `ef6c5a0` (v0.4.0 plus five commits) on the `master` branch of
+Denolle-Lab/codameter (merged in codameter PR #60). That change moved the answer
+generator and scorer out to the private codameter-testbench. When codameter tags
+a release that contains this commit, move the pin to that release.
 
 ## 1. Models
 
