@@ -1,0 +1,35 @@
+# dv/v agent benchmark — step 1 of the sweep: the three PUBLIC base cases only.
+#
+# Starting on public data checks the harness and each model's basic behaviour
+# before the hidden variants (agent_pilot.yaml). Models run one after another.
+#
+#   pixi run -e rca python -m repere_suites.dvv.bench.run config/dvv/base_cases.yaml
+experiment_id: dvv-agent-base-v0.1
+
+dataset:
+  # The public dev set on Hugging Face, pinned to the exact upload (never a branch name).
+  # It is downloaded once to $REPERE_EVAL_DATA_DIR/hf/ and every file is checked against its SHA-256.
+  source: hf
+  repo: gaia-hazlab/repere-dvv-agent-dev
+  revision: 7867008a5aabff5bd336a5e6307e8dc5cc143722
+  # Local copy instead: {source: local, path: ${REPERE_EVAL_DATA_DIR}/datasets/dvv_agent_dev}
+
+ids:
+  - easy-volcano-01-base-param
+  - easy-volcano-01-base-series
+  - medium-earthquake_fault-02-base-param
+  - medium-earthquake_fault-02-base-series
+  - hard-groundwater-04-base-param
+  - hard-groundwater-04-base-series
+
+models: [qwen3.5-4b, qwen3.5-9b, qwen3.5-27b, qwen3.6-27b,
+         gemma4-e4b, gemma4-12b, gemma4-31b,
+         olmo3-7b, olmo3.1-32b]
+
+conditions: [agent, no_tools]
+tasks: [dvv_series, param_recommendation]
+epochs: 3          # repeat each case 3 times (default): run-to-run spread and repeat agreement
+max_samples: 4
+
+limits: {max_tool_calls: 20, tool_timeout_s: 180, time_limit_s: 1800}
+generation: {temperature: 0.7, seed: null, max_tokens: 4096, max_tool_output: 4096}

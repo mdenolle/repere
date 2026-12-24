@@ -28,9 +28,93 @@ matplotlib = ">=3.8"
 numpy = ">=1.26"
 scikit-image = ">=0.22"
 
+# Repère-RCA evaluation host (docs/rca_gpu_setup.md): Inspect AI, the RCA
+# validator, the OpenAI-compatible client Inspect uses for vLLM, Hugging Face
+# Hub for the gated benchmark, and the scientific stack for assets and plots.
+# Model serving (vLLM) is NOT here: it runs as a separate process from its own
+# CUDA environment, and Repère talks to it over HTTP.
+[feature.rca]
+platforms = ["linux-64", "osx-arm64"]
+
+[feature.rca.dependencies]
+# inspect_ai caps fsspec; pin the conda side so the PyPI solve agrees.
+fsspec = ">=2023.1,<=2026.6.0"
+# s3fs (via inspect_ai) -> aiobotocore needs python-dateutil<3.
+python-dateutil = ">=2.8,<3"
+numpy = ">=1.26"
+scipy = ">=1.11"
+pandas = ">=2.1"
+pyarrow = ">=15"
+jsonschema = ">=4.20"
+huggingface_hub = ">=0.24"
+pypdf = ">=4"
+pillow = ">=10"
+jupyterlab = ">=4"
+ipykernel = ">=6"
+nbformat = ">=5"
+nbclient = ">=0.10"
+# codameter (dv/v backend) runtime + its own test suite.
+xarray = ">=2023.6"
+pyyaml = ">=6"
+hypothesis = ">=6.80"
+emcee = ">=3.1"
+
+[feature.rca.pypi-dependencies]
+inspect_ai = ">=0.3.140"
+openai = ">=1.60"
+# Claude reference rows (API key in the gitignored .env.paid; never inside the sandbox).
+anthropic = ">=0.70"
+# codameter split/testbench: v0.4.0 physical dv/v sign (positive = velocity increase), no answer
+# generators or tutorial truth curves in the package. Pinned
+# by commit (branch pushed to GitHub 2026-12-20; move to a release tag once merged).
+codameter = { git = "https://github.com/Denolle-Lab/codameter.git", rev = "ef6c5a053ddfcbb7f67e43cebb69af7d045c04cb" }
+# PRIVATE: golden cases, true answers and the scorer, split out of codameter so agents cannot
+# regenerate answers. Harness side ONLY: never add it to [feature.sandbox] below.
+codameter-testbench = { git = "ssh://git@github.com/Denolle-Lab/codameter-testbench.git", rev = "b9464326e96ac6e2a7ceaee0853a11dbb3b5911b" }
+
+[feature.rca.tasks]
+rca-test = "pytest tests/test_rca_*.py -q"
+rca-probe = "python -m repere_suites.rca.bench.probe"
+rca-connectivity = "python -m repere_suites.rca.bench.probe --connectivity"
+rca-fixture = "python -m repere_suites.rca.bench.fixture --overwrite"
+rca-pilot = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml"
+rca-pilot-offline = "python -m repere_suites.rca.bench.runner --config config/rca/pilot.yaml --model mockllm --epochs 1 --conditions E0,E1,E2,E3,E4,E5"
+rca-mock-atlas = "python -m repere_suites.rca.bench.mock_services --port 18001"
+dvv-sandbox-check = "python -m repere.bwrap_sandbox --self-test"
+dvv-build-dev = "python -m repere_suites.dvv.bench.build --partition dev"
+dvv-models = "python -m repere_suites.dvv.bench.serve list"
+dvv-pilot = "python -m repere_suites.dvv.bench.run config/dvv/agent_pilot.yaml"
+dvv-test = "pytest tests/test_dvv_bench.py tests/test_seismic_transforms.py tests/test_bwrap_sandbox.py -q"
+dvv-queue = "python -m repere_suites.dvv.bench.queue"
+
+# The agent's sandbox environment: ONLY what an agent may use inside the
+# bubblewrap sandbox (repere.bwrap_sandbox). Kept separate from the harness so
+# the list of available tools is explicit and small.
+[feature.sandbox]
+platforms = ["linux-64"]
+
+[feature.sandbox.dependencies]
+python = "3.12.*"
+numpy = ">=1.26"
+scipy = ">=1.11"
+pandas = ">=2.1"
+pyarrow = ">=15"
+matplotlib-base = ">=3.8"
+xarray = ">=2023.6"
+pyyaml = ">=6"
+obspy = ">=1.4"
+
+[feature.sandbox.pypi-dependencies]
+# codameter split/testbench: v0.4.0 physical dv/v sign (positive = velocity increase), no answer
+# generators or tutorial truth curves in the package. Pinned
+# by commit (branch pushed to GitHub 2026-12-20; move to a release tag once merged).
+codameter = { git = "https://github.com/Denolle-Lab/codameter.git", rev = "ef6c5a053ddfcbb7f67e43cebb69af7d045c04cb" }
+
 [environments]
 default = { features = ["dev"], solve-group = "default" }
 full = { features = ["dev", "geo", "plot"], solve-group = "default" }
+rca = { features = ["dev", "geo", "plot", "rca"], solve-group = "rca" }
+agent = { features = ["sandbox"], no-default-feature = true, solve-group = "agent" }
 
 [tasks]
 test = "pytest"

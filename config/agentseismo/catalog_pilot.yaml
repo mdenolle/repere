@@ -1,0 +1,35 @@
+# AgentSeismo tasks: the "earthquake catalog building" category of the Repère dashboard.
+#
+# Every model is served in turn on the evaluation GPU (one at a time) and answers
+# every question of every task, with the same sampling and repeats as the dv/v sweep.
+# Text-only models skip the image tasks. Read docs/agentseismo_in_repere.md first.
+#
+#   pixi run -e rca python -m repere_suites.agentseismo.run config/agentseismo/catalog_pilot.yaml
+suite: agentseismo
+category: earthquake_catalog_building
+experiment_id: agentseismo-catalog-pilot-v0.1
+
+# Names from config/models/open_models.yaml, in the order of the dv/v sweep.
+models:
+  - qwen3.5-4b
+  - qwen3.5-9b
+  - qwen3.5-27b
+  - qwen3.6-27b
+  - gemma4-e4b
+  - gemma4-12b
+  - gemma4-31b
+  - olmo3-7b
+  - olmo3.1-32b
+
+# Task name -> arguments. The datasets are pinned in src/repere_suites/agentseismo/data.py.
+tasks:
+  phase_association: {condition: no_tools}    # 15 published catalogs, text only
+  phase_picking: {window_length_samples: 2000} # 100 traces, one window length (the others are the same traces)
+  event_verification: {}                       # 60 events, 4 figures each
+
+epochs: 3          # repeats of each question, as in the dv/v sweep
+max_samples: 8     # questions in flight at once against the one served model
+generation:
+  temperature: 0.7
+  seed: null
+  max_tokens: 4096

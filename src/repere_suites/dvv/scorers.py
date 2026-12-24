@@ -17,8 +17,8 @@ def make_scorer_from_spec(spec: dict) -> Callable[[str, Any], float]:
     from .suite import use_hidden_golden_if_present
 
     use_hidden_golden_if_present()
-    from codameter.frugalmind import make_scorer_from_spec as _impl
-    return _impl(spec)
+    from ._testbench import frugalmind  # codameter.frugalmind before the split
+    return frugalmind().make_scorer_from_spec(spec)
 
 
 __all__ = ["make_scorer_from_spec"]

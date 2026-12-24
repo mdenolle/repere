@@ -57,3 +57,6 @@ paper/build/
 # Build artifacts
 dist/
 build/
+
+# per-host paths for the remote queue trigger
+scripts/remote/host.env

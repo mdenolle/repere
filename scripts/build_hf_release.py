@@ -98,7 +98,9 @@ def assert_no_hidden_source(suite, empty_dir: str) -> None:
         raise ReleaseError(f"{module.__name__}.PRIVATE_DIR is {private}, not an empty directory")
     if "codameter" in sys.modules or type(suite).__module__.startswith("repere_suites.dvv"):
         try:
-            from codameter import golden
+            from repere_suites.dvv._testbench import golden as _golden
+
+            golden = _golden()
         except ImportError:
             return
         if golden.IS_HIDDEN_SET:

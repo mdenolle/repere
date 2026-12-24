@@ -1,0 +1,78 @@
+# GitHub Actions trigger for the dv/v evaluation queue on the GPU host.
+#
+# Copy this file to .github/workflows/ of a PRIVATE repository (never repere,
+# which is public: a runner attached to a public repo would run strangers' pull
+# requests on the GPU host). Only people who can push to that private repo can
+# start it. From the GitHub phone app: repo -> Actions -> "dv/v queue" ->
+# Run workflow.
+#
+# The job only talks to the queue (add / status / cancel) and returns within
+# seconds; the evaluation itself runs in the queue worker on the host, so the
+# phone, GitHub and your SSH session can all disconnect. No secret is stored
+# on GitHub: the Anthropic key stays in ~/repere/.env.paid on the host.
+name: dv/v queue
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "status, add a run, or cancel a pending job"
+        type: choice
+        options: [status, add, cancel]
+        default: status
+      config:
+        description: "experiment file"
+        type: choice
+        options: [config/dvv/base_cases.yaml, config/dvv/agent_pilot.yaml]
+        default: config/dvv/base_cases.yaml
+      models:
+        description: "model names separated by spaces (empty = all in the file)"
+        type: string
+        default: ""
+      epochs:
+        description: "repeats of each case"
+        type: string
+        default: "3"
+      paid:
+        description: "allow models billed per token (Claude)"
+        type: boolean
+        default: false
+      job_id:
+        description: "for cancel"
+        type: string
+        default: ""
+
+concurrency: dvv-queue   # one queue command at a time
+
+jobs:
+  queue:
+    runs-on: [self-hosted, siletzia]
+    timeout-minutes: 10
+    steps:
+      - name: Queue command
+        # inputs go through environment variables and are validated, never pasted into the script
+        env:
+          ACTION: ${{ inputs.action }}
+          CONFIG: ${{ inputs.config }}
+          MODELS: ${{ inputs.models }}
+          EPOCHS: ${{ inputs.epochs }}
+          PAID: ${{ inputs.paid }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          set -euo pipefail
+          [[ "$MODELS" =~ ^[a-z0-9.\ -]*$ ]] || { echo "bad model list"; exit 1; }
+          [[ "$EPOCHS" =~ ^[1-9][0-9]?$ ]] || { echo "epochs must be 1-99"; exit 1; }
+          [[ "$JOB_ID" =~ ^[0-9A-Za-z-]*$ ]] || { echo "bad job id"; exit 1; }
+          source "$HOME/repere/scripts/remote/host.env"
+          cd "$HOME/repere"
+          q() { pixi run -e rca dvv-queue "$@"; }
+          case "$ACTION" in
+            status) ;;
+            add)
+              args=(add "$CONFIG" --epochs "$EPOCHS" --note "github ${GITHUB_ACTOR} run ${GITHUB_RUN_ID}")
+              [[ -n "$MODELS" ]] && args+=(--models $MODELS)
+              [[ "$PAID" == "true" ]] && args+=(--paid)
+              q "${args[@]}" ;;
+            cancel) q cancel "$JOB_ID" ;;
+          esac
+          q status | tee -a "$GITHUB_STEP_SUMMARY"

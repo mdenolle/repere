@@ -111,8 +111,11 @@ OPTIONAL_RULES = (
 
 def _cm():
     try:
-        from codameter import golden
         from codameter import use_cases as uc
+
+        from ._testbench import golden as _golden
+
+        golden = _golden()
     except ImportError as exc:
         raise ImportError(
             "the dv/v hidden-split generator needs codameter; install the pinned "

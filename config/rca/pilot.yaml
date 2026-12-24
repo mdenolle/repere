@@ -1,0 +1,45 @@
+# First Repère-RCA demonstration: one local model, five SYNTHETIC cases,
+# three conditions, three epochs = 45 model responses (docs/rca_experiment_protocol.md §7).
+#
+#   pixi run -e rca rca-pilot
+#
+# No secret, no private seed, no address: the model endpoint is resolved from
+# config/rca/endpoints.yaml and the environment (.env.example).
+
+schema: rca.experiment.v0.1
+experiment_id: rca-pilot-synthetic-v0.1
+description: >-
+  Harness demonstration on the synthetic development fixture. E0 base model,
+  E1 keyword retrieval over the SYNTHETIC mock Atlas, E4 expert-selected evidence.
+  Results are harness checks, not research findings.
+
+dataset:
+  source: local
+  path: ${REPERE_EVAL_DATA_DIR:-data/private}/datasets/rca_dev_fixture
+  build_if_missing: fixture     # build the public development fixture (public seed) if absent
+  partition: dev
+
+model:
+  endpoint: local               # LOCAL_MODEL_BASE_URL / LOCAL_MODEL_ID / LOCAL_MODEL_REVISION
+  vision: true                  # the endpoint probe confirmed image input for Qwen3.6-27B;
+                                # unset: read from the model's config.json on disk
+
+generation:                     # identical for every condition
+  temperature: 0.0
+  top_p: 1.0
+  max_tokens: 8192              # 2048 truncated visible step-by-step arithmetic (smoke test 2026-12-20)
+  seed: 1234
+  enable_thinking: false        # Qwen3.x chat-template switch; recorded in every row
+  timeout_s: 600
+
+retrieval:                      # identical for every retrieval condition
+  backend: mock                 # mock (synthetic) | atlas (ATLAS_API_URL)
+  k: 4
+  graph_hops: 2
+
+tool_budget:                    # used by E5 only; recorded for all
+  max_tool_calls: 8             # the only key: counted exactly in the solver; when spent the
+                                # model answers once more without tools (row: budget_exhausted)
+
+conditions: [E0, E1, E4]
+epochs: 3

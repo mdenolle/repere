@@ -160,7 +160,9 @@ def _dvv_items():
     # Do not let a blanket frugalmind -> repere substitution touch this line.
     # (It did, once: this import read `codameter.repere` and broke every live
     # dv/v run until the package was installed and the failure became visible.)
-    from codameter import frugalmind as cfm
+    from repere_suites.dvv._testbench import frugalmind
+
+    cfm = frugalmind()
 
     rows = cfm.build_rows("param_recommendation", split="validation")
     bad_config = json.dumps({"freqmin": 9.5, "freqmax": 10.0})

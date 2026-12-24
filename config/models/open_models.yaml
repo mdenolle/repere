@@ -1,0 +1,117 @@
+# Open-weight models for the Repère size sweep (one family, several sizes).
+#
+# Every model is pinned to an immutable Hugging Face commit and served locally
+# by vLLM on 127.0.0.1 (scripts/rca_serve_vllm.sh), one at a time on one GPU.
+# All are Apache-2.0 and need no access request. Weights live in $HF_HOME and
+# are never committed.
+#
+# Fields
+#   hf_id, revision   what is served (revision = full 40-character commit)
+#   family, size_b    for the size comparison (size_b = total parameters, billions;
+#                     "E4B" Gemma models have ~4B effective / ~8B total parameters)
+#   tool_parser       how vLLM reads this model's tool calls (vLLM 0.35.0 names)
+#   reasoning_parser  "none" when the model has no thinking mode
+#   thinking          chat-template switch; we run every model WITHOUT thinking
+#                     so all sizes answer the same way (see docs/agent_benchmark_template.md)
+#   max_model_len     context length served (tokens); lower only where weights
+#                     leave little GPU memory, and recorded with every result
+#   images            images per prompt the server accepts (0 = text-only model)
+#
+# Revisions were resolved from the Hub on 2026-12-20; the download script records
+# what was actually fetched in $REPERE_EVAL_DATA_DIR/logs/downloaded_models.json.
+
+defaults:
+  gpus: "3"
+  port: 8010
+  gpu_util: 0.90
+  max_model_len: 32768
+
+models:
+  qwen3.5-4b:
+    hf_id: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    family: qwen
+    size_b: 4
+    tool_parser: qwen3_coder
+    reasoning_parser: qwen3
+    thinking: {enable_thinking: false}
+    images: 4
+  qwen3.5-9b:
+    hf_id: Qwen/Qwen3.5-9B
+    revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a
+    family: qwen
+    size_b: 9
+    tool_parser: qwen3_coder
+    reasoning_parser: qwen3
+    thinking: {enable_thinking: false}
+    images: 4
+  qwen3.5-27b:
+    hf_id: Qwen/Qwen3.5-27B
+    revision: 81a287ca484a5e71148f5beb7f367bb5286d70f9
+    family: qwen
+    size_b: 27
+    tool_parser: qwen3_coder
+    reasoning_parser: qwen3
+    thinking: {enable_thinking: false}
+    images: 4
+  qwen3.6-27b:
+    hf_id: Qwen/Qwen3.6-27B
+    revision: 1cda14dd71a3f47115850eb790f416f165da1cb5
+    family: qwen
+    size_b: 27
+    tool_parser: qwen3_coder
+    reasoning_parser: qwen3
+    thinking: {enable_thinking: false}
+    images: 4
+  gemma4-e4b:
+    hf_id: google/gemma-4-E4B-it
+    revision: 4ecc2ba63bcac23ba4a767fc87025b1450f84c9c
+    family: gemma
+    size_b: 4
+    tool_parser: gemma4
+    reasoning_parser: gemma4
+    thinking: {enable_thinking: false}
+    images: 4
+  gemma4-12b:
+    hf_id: google/gemma-4-12B-it
+    revision: 43c9d014b231474fa7212dbb48a762566c2b255d
+    family: gemma
+    size_b: 12
+    tool_parser: gemma4
+    reasoning_parser: gemma4
+    thinking: {enable_thinking: false}
+    images: 4
+  gemma4-31b:
+    hf_id: google/gemma-4-31B-it
+    revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
+    family: gemma
+    size_b: 31
+    tool_parser: gemma4
+    reasoning_parser: gemma4
+    thinking: {enable_thinking: false}
+    images: 4
+  olmo3-7b:
+    hf_id: allenai/Olmo-3-7B-Instruct
+    revision: 6e5971d9eba42665f5bd5a0fcf047f299ce1dccc
+    family: olmo
+    size_b: 7
+    tool_parser: olmo3
+    # Shipped template drops the tool-calling instructions when a system message is present.
+    chat_template: templates/olmo3-7b_tools.jinja
+    reasoning_parser: none
+    thinking: {}
+    images: 0
+  olmo3.1-32b:
+    hf_id: allenai/Olmo-3.1-32B-Instruct
+    revision: ac0587e4a7744a551c059d8cd17ba220bc940dae
+    family: olmo
+    size_b: 32
+    tool_parser: olmo3
+    # Shipped template drops the tool-calling instructions when a system message is present.
+    chat_template: templates/olmo3.1-32b_tools.jinja
+    reasoning_parser: none
+    thinking: {}
+    images: 0
+    # 64.5 GB of weights on an 80 GB A100: less room for the attention cache.
+    gpu_util: 0.95
+    max_model_len: 24576

@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   build:
+    # No test run here: tests.yml runs the full suite on the same push to main.
     name: Build static leaderboard
     runs-on: ubuntu-latest
     steps:
@@ -37,9 +38,6 @@ jobs:
         with:
           pixi-version: latest
           cache: true
-
-      - name: Run tests
-        run: pixi run test
 
       - name: Ensure leaderboard data (committed demo preferred)
         run: |

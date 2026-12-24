@@ -64,8 +64,8 @@ def test_the_two_call_sites_agree_on_the_module_name():
     """Both places that reach into codameter must spell it the same way."""
     scorers = (REPO / "src/repere_suites/dvv/scorers.py").read_text()
     dashboard = (REPO / "scripts/demo_dashboard.py").read_text()
-    assert "codameter.frugalmind" in scorers or "from codameter import frugalmind" in scorers
-    assert "from codameter import frugalmind" in dashboard
+    # Since the testbench split both go through repere_suites.dvv._testbench.frugalmind
+    assert "frugalmind()" in scorers and "frugalmind()" in dashboard
 
 
 @pytest.mark.skipif(
@@ -78,6 +78,8 @@ def test_the_installed_package_really_exposes_frugalmind():
 
     import codameter
 
+    from repere_suites.dvv._testbench import frugalmind
+
     names = {m.name for m in pkgutil.iter_modules(codameter.__path__)}
-    assert "frugalmind" in names, f"codameter has no frugalmind module; found {sorted(names)}"
+    assert frugalmind().__name__.endswith(".frugalmind")  # testbench, or codameter before the split
     assert "repere" not in names, "codameter now ships `repere` too; update this guard"

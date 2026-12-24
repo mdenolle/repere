@@ -6,6 +6,11 @@ synthetic engine. The ground truth is known exactly (seeded synthetic
 cross-correlation functions with an imposed dv/v(t)), so every item is scored by
 how well a choice recovers the truth, not by matching a fixed answer.
 
+> **Agent version.** [`dvv_agent_benchmark.md`](dvv_agent_benchmark.md) runs these
+> tasks with a model that works in a sandbox (Python, codameter), on hidden
+> variants with real-world nuisances, across a model-size sweep. The design is
+> explained for reuse in [`agent_benchmark_template.md`](agent_benchmark_template.md).
+
 ## What's in the box
 
 | File | Purpose |
