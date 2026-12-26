@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from repere.hidden import HiddenSplitGenerator, Rule, Variant
+from repere.hidden.parity import ParityResult
 
 from . import data
 
@@ -73,12 +74,7 @@ def load_records(rows, root):
 def window(row):
     start, n = row["start"], row["window_length_samples"]
     x = row["raw"][:, start : start + n]
-    if (
-        start < 0
-        or x.shape != (3, n)
-        or not np.isfinite(x).all()
-        or (np.ptp(x, axis=1) == 0).any()
-    ):
+    if start < 0 or x.shape != (3, n) or not np.isfinite(x).all() or (np.ptp(x, axis=1) == 0).any():
         raise ValueError("Incomplete or invalid waveform")
     return x
 
@@ -104,9 +100,7 @@ class PickingWindows(HiddenSplitGenerator):
             raise ValueError("Unknown window length")
         directory = os.environ.get("PNW_DATASET_DIR")
         if not directory:
-            raise ValueError(
-                "Set PNW_DATASET_DIR to the authorized SeisBench PNW archive"
-            )
+            raise ValueError("Set PNW_DATASET_DIR to the authorized SeisBench PNW archive")
         return list(load_records(selected, Path(directory)))
 
     def make_variant(self, item, rng):
@@ -127,10 +121,7 @@ class PickingWindows(HiddenSplitGenerator):
 
     def recompute_gold(self, variant):
         a = variant.params
-        return {
-            k: a["parent"][k] - a["shift"]
-            for k in ("p_arrival_sample", "s_arrival_sample")
-        }
+        return {k: a["parent"][k] - a["shift"] for k in ("p_arrival_sample", "s_arrival_sample")}
 
     def set_gold(self, variant, gold):
         variant.record.update(gold)
@@ -138,20 +129,40 @@ class PickingWindows(HiddenSplitGenerator):
     def validate(self, variant):
         parent = variant.params["parent"]
         for key in ("p_arrival_sample", "s_arrival_sample"):
-            if (
-                parent["start"] + parent[key]
-                != variant.record["start"] + variant.record[key]
-            ):
+            if parent["start"] + parent[key] != variant.record["start"] + variant.record[key]:
                 raise ValueError("Changed absolute arrival")
         if np.array_equal(window(variant.record), window(parent)):
             raise ValueError("Duplicate public waveform")
 
     def baseline(self, record):
-        # P onset proxy: strongest vertical energy increase over adjacent 0.5 s blocks.
-        z = window(record)[0].astype(float)
-        energy = np.convolve(z**2, np.ones(50), "valid")
-        pick = 50 + int(np.argmax(energy[50:] / (energy[:-50] + 1e-12)))
-        return float(abs(pick - record["p_arrival_sample"]) <= 50)
+        return onset_hit(record, "p")
 
     def write(self, variants, public_items, out_dir):
         raise NotImplementedError("Private windows stay in memory")
+
+
+def onset_hit(record, phase):
+    """Blind energy-ratio proxy on vertical (P) or combined horizontal (S) components."""
+    samples = window(record)
+    channels = samples[:1] if phase == "p" else samples[1:]
+    power = np.sum(channels.astype(float) ** 2, axis=0)
+    energy = np.convolve(power, np.ones(50), "valid")
+    pick = 50 + int(np.argmax(energy[50:] / (energy[:-50] + 1e-12)))
+    return float(abs(pick - record[f"{phase}_arrival_sample"]) <= 50)
+
+
+def s_parity(comparison):
+    """Check S separately so a P improvement cannot conceal an S regression."""
+    rows = comparison.variants
+    n = len(rows)
+    result = ParityResult(
+        suite="agentseismo_windows_s",
+        n_public=n,
+        n_variants=n,
+        mean_public=sum(onset_hit(v.params["parent"], "s") for v in rows) / n,
+        mean_variant=sum(onset_hit(v.record, "s") for v in rows) / n,
+        tolerance=comparison.parity.tolerance,
+    )
+    if not result.ok:
+        raise ValueError(f"S difficulty parity failed: {result}")
+    return result

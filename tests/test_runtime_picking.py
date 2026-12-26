@@ -78,9 +78,7 @@ def test_private_picking_eval(generator, tmp_path):
     assert "arrival_sample" not in str(sample)
     p = batch.variants[0].gold["p_arrival_sample"]
     name = "mockllm/model"
-    model = get_model(
-        name, custom_outputs=[ModelOutput.from_content(name, f'{{"p_sample":{p}}}')]
-    )
+    model = get_model(name, custom_outputs=[ModelOutput.from_content(name, f'{{"p_sample":{p}}}')])
     log = evaluate(task, model=model, display="none", log_dir=str(tmp_path))[0]
     assert log.status == "success", log.error
     metrics = log.results.scores[0].metrics
@@ -116,3 +114,23 @@ def test_pnw_source_alignment(tmp_path):
     assert window(record)[:, 0].tolist() == [2500, 1300, 100]
     with pytest.raises(ValueError, match="Analyst pick"):
         list(load_records([dict(row, p_arrival_sample=320)], tmp_path))
+
+
+def test_s_gate_independent_of_vertical(generator):
+    from repere_suites.agentseismo.windows import s_parity
+
+    batch = prepare_comparison(generator)
+    v = batch.variants[0]
+    parent = v.params["parent"]
+    raw = parent["raw"]
+    raw[:] = 0
+    raw[0, 600] = 1
+    raw[1:, 1000] = 1
+    assert s_parity(batch).mean_public == 1
+    assert s_parity(batch).mean_variant == 1
+    # Introduce a horizontal transient only in the private input.
+    v.record["raw"] = raw.copy()
+    v.record["raw"][1:, 1000] = 0
+    v.record["raw"][1:, 600] = 1
+    with pytest.raises(ValueError, match="S difficulty parity"):
+        s_parity(batch)

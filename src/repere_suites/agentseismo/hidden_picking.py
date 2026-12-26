@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 from repere.hidden.runtime import prepare_comparison
 from repere_suites.agentseismo.data import PINS
 from repere_suites.agentseismo.tasks import SYSTEM, last_json, score_picks
-from repere_suites.agentseismo.windows import PickingWindows, window
+from repere_suites.agentseismo.windows import PickingWindows, s_parity, window
 
 
 def render(record):
@@ -33,9 +33,7 @@ def render(record):
         center = 100 + i * 200
         pen.text((10, center), component, fill="black")
         y = y.astype(float) - y.mean()
-        pts = zip(
-            np.arange(n) * 1200 / n + 40, center - y * 92 / np.max(abs(y)), strict=True
-        )
+        pts = zip(np.arange(n) * 1200 / n + 40, center - y * 92 / np.max(abs(y)), strict=True)
         pen.line(list(pts), fill="black")
     buf = io.BytesIO()
     image.save(buf, format="PNG")
@@ -59,6 +57,7 @@ def pick_errors() -> Metric:
 
 def make_task(comparison, control=False):
     # Keep answers in a scorer closure, outside Inspect task parameters and Sample.target.
+    horizontal = s_parity(comparison)
     answers = {}
     samples = []
     digest = hashlib.sha256()
@@ -88,9 +87,7 @@ def make_task(comparison, control=False):
             'End with JSON {"p_sample": <integer>, "s_sample": <integer>}.'
         )
         image = "data:image/png;base64," + base64.b64encode(png).decode()
-        msg = ChatMessageUser(
-            content=[ContentImage(image=image), ContentText(text=text)]
-        )
+        msg = ChatMessageUser(content=[ContentImage(image=image), ContentText(text=text)])
         samples.append(Sample(id=key, input=[msg]))
 
     @scorer(metrics=[mean(), pick_errors()])
@@ -119,6 +116,7 @@ def make_task(comparison, control=False):
             "images_sha256": digest.hexdigest(),
             "rules_version": comparison.rules_version,
             "parity": comparison.parity.as_dict(),
+            "s_parity": horizontal.as_dict(),
         },
     )
 
