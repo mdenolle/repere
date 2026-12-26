@@ -112,3 +112,37 @@ def pnw_index() -> Path:
     tmp.write_text(json.dumps(idx))
     tmp.replace(out)
     return out
+
+
+def window_offset(entry: dict[str, Any]) -> int:
+    """The sample of the raw record where a question's window starts (index entry from pnw_index)."""
+    from datetime import datetime
+
+    def t(v: str) -> datetime:
+        return datetime.fromisoformat(v.replace("Z", "+00:00"))
+
+    return round((t(entry["window_start"]) - t(entry["trace_start"])).total_seconds() * entry["fs"])
+
+
+def _cache_dir() -> Path:
+    import os
+
+    return Path(os.environ.get("REPERE_EVAL_DATA_DIR") or Path(__file__).resolve().parents[3] / "data" / "private") / "cache"
+
+
+def pnw_records() -> Path:
+    """Each question's raw record as files (``{id}.mseed``, ``{id}.npz``), for the open and scratch
+    conditions; written once by ``seismo_mcp.py --export-records`` (seismo environment). No picks."""
+    out = _cache_dir() / f"agentseismo_records_{PINS['phase_picking']['revision'][:12]}"
+    if not out.is_dir() or not any(out.glob("*.npz")):
+        raise FileNotFoundError(f"{out}: export the records first: .pixi/envs/seismo/bin/python "
+                                "src/repere_suites/agentseismo/seismo_mcp.py --export-records " + str(out))
+    return out
+
+
+def seisbench_cache() -> Path:
+    """SeisBench weights for the open sandbox (read-only; the sandbox has no network): a copy of ~/.seisbench."""
+    out = _cache_dir() / "seisbench"
+    if not (out / "models").is_dir():
+        raise FileNotFoundError(f"{out}: copy ~/.seisbench there (cp -r ~/.seisbench/. {out}/)")
+    return out

@@ -122,6 +122,7 @@ platforms = ["linux-64"]
 python = "3.12.*"
 pytorch-cpu = ">=2.2"
 h5py = ">=3.9"
+pip = "*"
 obspy = ">=1.4"
 numpy = ">=1.26"
 pandas = ">=2.1"
@@ -134,12 +135,40 @@ pyocto = ">=0.2"
 pyrocko = ">=2023.10"
 mcp = ">=1.2"
 
+# Sandboxes for the AgentSeismo "open" and "scratch" conditions (the agent's own choice of
+# software, inside bubblewrap, no network). agent-seismo: the sandbox stack plus seismology
+# libraries the agent may find and use (SeisBench with cached weights, PyOcto); nothing is
+# prescribed. agent-scratch: numpy, scipy and matplotlib only, to write a picker from scratch.
+[feature.sandbox-seismo]
+platforms = ["linux-64"]
+
+[feature.sandbox-seismo.dependencies]
+pytorch-cpu = ">=2.2"
+h5py = ">=3.9"
+pip = "*"
+
+[feature.sandbox-seismo.pypi-dependencies]
+seisbench = ">=0.8"
+pyocto = ">=0.2"
+
+[feature.scratch]
+platforms = ["linux-64"]
+
+[feature.scratch.dependencies]
+python = "3.12.*"
+numpy = ">=1.26"
+scipy = ">=1.11"
+matplotlib-base = ">=3.8"
+pip = "*"
+
 [environments]
 default = { features = ["dev"], solve-group = "default" }
 full = { features = ["dev", "geo", "plot"], solve-group = "default" }
 rca = { features = ["dev", "geo", "plot", "rca"], solve-group = "rca" }
 agent = { features = ["sandbox"], no-default-feature = true, solve-group = "agent" }
 seismo = { features = ["seismo"], no-default-feature = true, solve-group = "seismo" }
+agent-seismo = { features = ["sandbox", "sandbox-seismo"], no-default-feature = true, solve-group = "agent-seismo" }
+agent-scratch = { features = ["scratch"], no-default-feature = true, solve-group = "agent-scratch" }
 
 [tasks]
 test = "pytest"

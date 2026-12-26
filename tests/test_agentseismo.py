@@ -207,3 +207,10 @@ def test_natural_units():
           {"label": "True Seismic", "scorer": {"verdict_correct": False, "reason": "unparseable"}}]  # rejected
     nu = run.natural_units("event_verification", ev)
     assert nu["precision_real"] == 0.5 and nu["recall_real"] == round(1 / 3, 4)
+
+
+def test_picks_given_in_record_samples_move_to_the_window():
+    from repere_suites.agentseismo.tasks import picks_in_window
+    got = picks_in_window('{"p_sample": 5120, "s_sample": 5300, "method": "STA/LTA"}', {"answer_offset_samples": 5000})
+    assert got["p_sample"] == 120 and got["s_sample"] == 300 and got["method"] == "STA/LTA"
+    assert picks_in_window('{"p_sample": 120}', {})["p_sample"] == 120

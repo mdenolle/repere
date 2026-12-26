@@ -28,7 +28,7 @@ from inspect_ai.dataset import MemoryDataset, Sample
 from inspect_ai.model import ChatMessageSystem, ChatMessageUser, ContentImage, ContentText
 from inspect_ai.scorer import Metric, SampleScore, Score, Target, mean, metric, scorer
 from inspect_ai.solver import Generate, TaskState, generate, solver, system_message
-from inspect_ai.tool import mcp_server_stdio, mcp_tools, python
+from inspect_ai.tool import bash, mcp_server_stdio, mcp_tools, python
 
 from repere.bwrap_sandbox import SANDBOX_NAME, BwrapConfig
 
@@ -86,12 +86,41 @@ def budgeted_mcp_tools(server: Any, tools: list[str], max_calls: int) -> Any:
     return Budgeted(src._server, src._tools)
 
 
-def tool_agent(guidance: str, tools: list[str], max_tool_calls: int):
+def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sandbox_tools: bool = False):
+    """A react agent with server tools (and, for the open and scratch conditions, Python and bash
+    in the sandbox), all counted against one budget. ``guidance``: AgentSeismo's instructions, or
+    None for the model on its own."""
+    from repere_suites.dvv.bench.task import budgeted
+
     instructions = (SYSTEM_TOOLS + f" You have at most {max_tool_calls} tool calls; then hand in your answer with "
-                    "the submit tool.\n\n" + guidance)
-    return react(name="seismologist", prompt=instructions,
-                 tools=[budgeted_mcp_tools(seismo_server(), tools, max_tool_calls)],
+                    "the submit tool." + ("\n\n" + guidance if guidance else ""))
+    kit: list[Any] = [budgeted_mcp_tools(seismo_server(), tools, max_tool_calls)]
+    if sandbox_tools:
+        kit += [budgeted(python(timeout=180), "python", max_tool_calls),
+                budgeted(bash(timeout=180), "bash", max_tool_calls)]
+    return react(name="seismologist", prompt=instructions, tools=kit,
                  submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
+
+
+PRACTICES = ("agentseismo", "none")
+
+
+def _practice(practice: str | None, default: str) -> str:
+    p = practice or default
+    if p not in PRACTICES:
+        raise ValueError(f"practice must be one of {PRACTICES}, not {p!r}")
+    return p
+
+
+def own_software_sandbox(condition: str) -> tuple[str, BwrapConfig]:
+    """The sandbox of the open condition (seismology libraries installed, none prescribed; SeisBench
+    weights cached read-only) or of the scratch condition (numpy, scipy, matplotlib). No network."""
+    envs = REPO / ".pixi" / "envs"
+    if condition == "scratch":
+        return (SANDBOX_NAME, BwrapConfig(python_env=str(envs / "agent-scratch")))
+    cache = data.seisbench_cache()
+    return (SANDBOX_NAME, BwrapConfig(python_env=str(envs / "agent-seismo"), extra_ro=(str(cache),),
+                                      env=(("SEISBENCH_CACHE_ROOT", str(cache)),)))
 
 
 def last_json(text: str) -> dict[str, Any] | None:
@@ -216,22 +245,27 @@ def phase_association_scorer():
 
 
 @task
-def phase_association(condition: str = "no_tools", max_tool_calls: int = 10) -> Task:
-    """``no_tools``: the base model. ``tools``: AgentSeismo's association instructions with
-    literature search, paper reading and a PyOcto check (as its agent: PyOcto plus search).
-    ``python``: a Python sandbox, no instructions (the first agent condition)."""
+def phase_association(condition: str = "no_tools", practice: str | None = None, max_tool_calls: int = 10) -> Task:
+    """``condition``: ``no_tools`` (the base model), ``tools`` (curated: literature search, paper
+    reading and a PyOcto check, as AgentSeismo's agent: PyOcto plus search), or ``python`` (a Python
+    sandbox, the first agent condition). ``practice``: ``agentseismo`` adds AgentSeismo's association
+    instructions; default: with curated tools, none otherwise."""
+    practice = _practice(practice, "agentseismo" if condition == "tools" else "none")
+    guide = upstream.guidance("association-parameters") if practice == "agentseismo" else None
     rows = data.phase_association()
     tail = ("\n\nUse the tools: search_literature and read_paper to find what published studies of this region "
             "used, and check_pyocto_parameters to check your settings with PyOcto. Then submit the JSON object."
             if condition == "tools" else "")
+    if condition == "no_tools" and guide:
+        tail = "\n\nFollow the instructions where they apply."
     ds = MemoryDataset([Sample(id=r["id"], input=_pa_prompt(r) + tail, metadata={"region": r["region"]})
                         for r in rows], name="agentseismo-phase-association")
     if condition == "no_tools":
-        return Task(dataset=ds, solver=[system_message(SYSTEM), generate()], scorer=phase_association_scorer(),
+        first = verbatim_system(SYSTEM + "\n\n" + guide) if guide else system_message(SYSTEM)
+        return Task(dataset=ds, solver=[first, generate()], scorer=phase_association_scorer(),
                     name="agentseismo_phase_association_no_tools")
     if condition == "tools":
-        agent = tool_agent(upstream.guidance("association-parameters"),
-                           ["search_literature", "read_paper", "check_pyocto_parameters"], max_tool_calls)
+        agent = tool_agent(guide, ["search_literature", "read_paper", "check_pyocto_parameters"], max_tool_calls)
         return Task(dataset=ds, solver=agent, scorer=phase_association_scorer(),
                     message_limit=2 * max_tool_calls + 12, name="agentseismo_phase_association_tools")
     if condition not in ("python", "agent"):  # "agent" was its first name
@@ -263,6 +297,25 @@ def parse_picks(text: str) -> dict[str, Any] | None:
     return got or pred
 
 
+def _is_number(v: Any) -> bool:
+    try:
+        float(v)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def picks_in_window(text: str, metadata: dict[str, Any]) -> dict[str, Any] | None:
+    """The picks in a reply, in samples of the question's window. Answers given in samples of the full
+    record (sample metadata ``answer_offset_samples``) are moved back by that offset."""
+    pred = parse_picks(text)
+    off = (metadata or {}).get("answer_offset_samples", 0)
+    if pred is not None and off:
+        pred = {k: (float(v) - off if k in ("p_sample", "s_sample") and _is_number(v) else v)
+                for k, v in pred.items()}
+    return pred
+
+
 def score_picks(pred: dict[str, Any] | None, row: dict[str, Any]) -> dict[str, Any]:
     fs = float(row["sampling_rate_hz"])
     out: dict[str, Any] = {"reason": None if pred is not None else "unparseable"}
@@ -286,7 +339,7 @@ def phase_picking_scorer():
     by_id = {r["file_name"]: r for r in rows}
 
     async def score(state: TaskState, target: Target) -> Score:
-        pred = parse_picks(state.output.completion)
+        pred = picks_in_window(state.output.completion, state.metadata)
         res = score_picks(pred, by_id[state.metadata["file_name"]])
         return Score(value=res["score"], answer=json.dumps(pred) if pred else None,
                      explanation=res["reason"] or f"share of P and S picks within {PICK_TOL_S} s", metadata=res)
@@ -294,29 +347,74 @@ def phase_picking_scorer():
     return score
 
 
-def _pick_tools_prompt(qid: str, r: dict[str, Any], st: dict[str, Any]) -> str:
-    n, fs = r["window_length_samples"], r["sampling_rate_hz"]
-    return (f"Question {qid}: a three-component broadband record (channels {st['cha']}Z, {st['cha']}N, "
-            f"{st['cha']}E) at station {st['net']}.{st['sta']} (latitude {st['station_latitude_deg']:.3f}, longitude "
+def _pick_station(r: dict[str, Any], st: dict[str, Any]) -> str:
+    return (f"a three-component broadband record (channels {st['cha']}E, {st['cha']}N, {st['cha']}Z) at station "
+            f"{st['net']}.{st['sta']} (latitude {st['station_latitude_deg']:.3f}, longitude "
             f"{st['station_longitude_deg']:.3f}), Pacific Northwest, onshore, of a local earthquake of magnitude "
-            f"{r['magnitude']} ({r['magnitude_type']}). The question's window is {n} samples ({n / fs:g} s) at "
-            f"{fs:g} samples per second.\n\nChoose the SeisBench picker weights that suit these data, following the "
-            f"instructions, and run the picker on this record with run_phase_picker (question_id \"{qid}\"). You "
-            "may run it more than once. Report the first P arrival and the first S arrival of this earthquake in "
-            "samples from the start of the window. Submit one JSON object: {\"p_sample\": <integer>, "
-            "\"s_sample\": <integer>, \"weights\": \"<the weights you used>\"}.")
+            f"{r['magnitude']} ({r['magnitude_type']})")
+
+
+def _pick_tools_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], practice: str) -> str:
+    n, fs = r["window_length_samples"], r["sampling_rate_hz"]
+    choose = ("Choose the SeisBench picker weights that suit these data, following the instructions, and run"
+              if practice == "agentseismo" else "Choose the SeisBench picker weights that suit these data and run")
+    return (f"Question {qid}: {_pick_station(r, st)}. The question's window is {n} samples ({n / fs:g} s) at "
+            f"{fs:g} samples per second.\n\n{choose} the picker on this record with run_phase_picker "
+            f"(question_id \"{qid}\"). You may run it more than once. Report the first P arrival and the first S "
+            "arrival of this earthquake in samples from the start of the window. Submit one JSON object: "
+            "{\"p_sample\": <integer>, \"s_sample\": <integer>, \"weights\": \"<the weights you used>\"}.")
+
+
+def _pick_own_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], rec: dict[str, Any], condition: str,
+                     practice: str) -> str:
+    n, fs = r["window_length_samples"], r["sampling_rate_hz"]
+    files = ("/work/record.mseed (MiniSEED) and /work/record.npz" if condition == "open" else "/work/record.npz")
+    if condition == "open":
+        how = ("Choose the method and the software you judge best for this. Python runs in a sandbox without "
+               "internet; run `pip list` to see what is installed. Packages that normally download pretrained model "
+               "weights find every published set already cached on disk: ask them for local copies only.")
+    else:
+        how = ("Only numpy, scipy and matplotlib are installed, in a sandbox without internet, and no seismology "
+               "software: write your own picking method.")
+    if practice == "agentseismo":
+        how += " Follow the instructions where they apply."
+    return (f"Question {qid}: {_pick_station(r, st)}. The record is {rec['samples'] / fs:g} s long, starting at "
+            f"{rec['record_start']} UTC, at {fs:g} samples per second, in {files}. record.npz holds `data` "
+            "(3 × samples, components in the order E, N, Z), `sampling_rate_hz`, `record_start` and "
+            f"`window_start_sample`. The question's window starts at sample {rec['window_start_sample']} of the "
+            f"record and lasts {n} samples ({n / fs:g} s).\n\nPick the first P arrival and the first S arrival of "
+            f"this earthquake. {how} search_literature and read_paper can help you find methods. Report the picks "
+            "in samples of the record, counted from its first sample (0 = record start). Submit one JSON object: "
+            "{\"p_sample\": <integer>, \"s_sample\": <integer>, \"method\": \"<the method and software you "
+            "used, in one line>\"}.")
+
+
+PICK_CONDITIONS = ("no_tools", "tools", "open", "scratch")
 
 
 @task
 def phase_picking(window_length_samples: int | None = None, condition: str = "no_tools", prompt: str = "repere",
-                  max_tool_calls: int = 6) -> Task:
-    """``no_tools``: the model picks from the image (``prompt``: Repère's or AgentSeismo's
-    prompt.txt). ``tools``: no image; the model chooses SeisBench weights with AgentSeismo's
-    picker instructions and runs the picker on the raw record (as its agent does)."""
-    if condition not in ("no_tools", "tools"):
-        raise ValueError(f"condition must be no_tools or tools, not {condition!r}")
+                  practice: str | None = None, max_tool_calls: int | None = None) -> Task:
+    """Four ways to pick, as in the AgentSeismo paper and beyond it:
+
+    * ``no_tools``: the model picks from the image (``prompt``: Repère's or AgentSeismo's prompt.txt);
+    * ``tools``: curated software: run_phase_picker, a SeisBench picker on the raw record, with the
+      weights the model chooses;
+    * ``open``: the model's own choice of method and software, in a Python sandbox with the raw record
+      and seismology libraries installed but not prescribed (no network);
+    * ``scratch``: the same with numpy and scipy only: the model writes its own picker.
+
+    ``practice``: ``agentseismo`` adds AgentSeismo's picker instructions (curated practice); ``none``
+    leaves the model on its own. Default: AgentSeismo's with curated software (as its agent), none
+    otherwise.
+    """
+    if condition not in PICK_CONDITIONS:
+        raise ValueError(f"condition must be one of {PICK_CONDITIONS}, not {condition!r}")
+    practice = _practice(practice, "agentseismo" if condition == "tools" else "none")
+    budget = max_tool_calls or (6 if condition == "tools" else 25)
     root, rows = data.phase_picking()
-    index = json.loads(data.pnw_index().read_text()) if condition == "tools" else {}
+    index = json.loads(data.pnw_index().read_text()) if condition != "no_tools" else {}
+    records = data.pnw_records() if condition in ("open", "scratch") else None
     their = upstream.picking_prompt() if condition == "no_tools" and prompt == "agentseismo" else None
     samples = []
     for r in rows:
@@ -325,11 +423,22 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
         n = r["window_length_samples"]
         qid = r["file_name"].split("/")[-1].removesuffix(".png")
         md = {"file_name": r["file_name"], "trace_id": r["trace_id"], "source_event_id": r["source_event_id"],
-              "window_length_samples": n, "images_sent": 0 if condition == "tools" else 1}
+              "window_length_samples": n, "images_sent": 1 if condition == "no_tools" else 0}
         if condition == "tools":
-            if qid not in index:
-                continue
-            samples.append(Sample(id=qid, input=_pick_tools_prompt(qid, r, index[qid]), metadata=md))
+            if qid in index:
+                samples.append(Sample(id=qid, input=_pick_tools_prompt(qid, r, index[qid], practice), metadata=md))
+            continue
+        if condition in ("open", "scratch"):
+            if qid in index and records is not None:
+                npz = records / f"{qid}.npz"
+                rec = {"record_start": index[qid]["trace_start"], "samples": 15001,
+                       "window_start_sample": data.window_offset(index[qid])}
+                files = {"record.npz": str(npz)}
+                if condition == "open":
+                    files["record.mseed"] = str(records / f"{qid}.mseed")
+                md["answer_offset_samples"] = rec["window_start_sample"]
+                samples.append(Sample(id=qid, input=_pick_own_prompt(qid, r, index[qid], rec, condition, practice),
+                                      metadata=md, files=files))
             continue
         if their is not None:
             text = their
@@ -342,10 +451,15 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
         msg = ChatMessageUser(content=[ContentImage(image=str(root / r["file_name"])), ContentText(text=text)])
         samples.append(Sample(id=qid, input=[msg], metadata=md))
     ds = MemoryDataset(samples, name="agentseismo-phase-picking")
+    guide = upstream.guidance("picker-selection") if practice == "agentseismo" else None
     if condition == "tools":
-        agent = tool_agent(upstream.guidance("picker-selection"), ["run_phase_picker"], max_tool_calls)
-        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * max_tool_calls + 12,
+        agent = tool_agent(guide, ["run_phase_picker"], budget)
+        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
                     name="agentseismo_phase_picking_tools")
+    if condition in ("open", "scratch"):
+        agent = tool_agent(guide, ["search_literature", "read_paper"], budget, sandbox_tools=True)
+        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
+                    sandbox=own_software_sandbox(condition), name=f"agentseismo_phase_picking_{condition}")
     # AgentSeismo's prompt carries its own role line ("You are a seismologist."), so no system message
     solver = [generate()] if their is not None else [system_message(SYSTEM), generate()]
     return Task(dataset=ds, solver=solver, scorer=phase_picking_scorer(), name="agentseismo_phase_picking")

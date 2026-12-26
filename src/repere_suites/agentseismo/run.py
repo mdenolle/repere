@@ -54,13 +54,15 @@ def base_task(name: str, task_cfg: dict[str, Any] | None = None) -> str:
 
 
 def task_args(name: str, task_cfg: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in (task_cfg.get(name) or {}).items() if k != "task"}
+    """The arguments of the task function (``task`` and a per-entry ``epochs`` are the runner's)."""
+    return {k: v for k, v in (task_cfg.get(name) or {}).items() if k not in ("task", "epochs")}
 
 
 def needs_images(name: str, task_cfg: dict[str, Any]) -> bool:
-    """Image tasks need images, except picking with tools, which reads the raw record instead."""
+    """Image tasks need images, except picking with tools of any kind, which reads the raw record instead."""
     base = base_task(name, task_cfg)
-    return base in IMAGE_TASKS and not (base == "phase_picking" and task_args(name, task_cfg).get("condition") == "tools")
+    return base in IMAGE_TASKS and not (base == "phase_picking" and task_args(name, task_cfg).get("condition")
+                                        in ("tools", "open", "scratch"))
 
 
 DEFAULTS: dict[str, Any] = {"epochs": 3, "max_samples": 8,
@@ -339,9 +341,10 @@ def _evaluate(name: str, model: Any, todo: list[str], cfg: dict[str, Any], run_d
     for t in todo:
         base = base_task(t, cfg["tasks"])
         task = TASKS[base](**task_args(t, cfg["tasks"]))
-        print(f"[run] {name} · {t}: {len(task.dataset)} questions × {cfg['epochs']} repeat(s)", flush=True)
+        epochs = (cfg["tasks"][t] or {}).get("epochs") or cfg["epochs"]
+        print(f"[run] {name} · {t}: {len(task.dataset)} questions × {epochs} repeat(s)", flush=True)
         with (GPUSampler(gpus) if gpus else _NoGPU()) as gs:
-            logs = inspect_eval(task, model=model, epochs=cfg["epochs"], limit=limit,
+            logs = inspect_eval(task, model=model, epochs=epochs, limit=limit,
                                 max_samples=cfg["max_samples"], log_dir=str(run_dir / "logs"),
                                 display="none", fail_on_error=False, score_display=False)
         entry.setdefault("gpu", {})[t] = gs.summary()
@@ -357,6 +360,7 @@ def _upstream_commit(task_cfg: dict[str, Any]) -> str | None:
     from . import upstream
 
     used = any(a.get("condition") == "tools" or a.get("prompt") not in (None, "repere")
+               or a.get("practice") == "agentseismo"
                for a in (task_args(n, task_cfg) for n in task_cfg))
     return upstream.commit() if used else None
 
@@ -479,7 +483,7 @@ def _rescore_sample(task: str, s: Any) -> Any:
         pred = tasks.last_json(text)
         res = tasks.score_phase_association(pred, {r["id"]: r["target"] for r in data.phase_association()}[str(s.id)])
     elif task == "phase_picking":
-        pred = tasks.parse_picks(text)
+        pred = tasks.picks_in_window(text, s.metadata)
         res = tasks.score_picks(pred, {r["file_name"]: r for r in data.phase_picking()[1]}[s.metadata["file_name"]])
     else:
         pred = tasks.parse_verdict(text)

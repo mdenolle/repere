@@ -286,5 +286,33 @@ def read_paper(doi: str, find: str | None = None) -> dict[str, Any]:
     return {"doi": doi, "error": "no readable text (closed access or blocked)"}
 
 
+def export_records(out_dir: str) -> int:
+    """Write each question's raw record for the open and scratch conditions: ``{id}.mseed`` (three
+    components, 150 s) and ``{id}.npz`` (data in ENZ order, sampling rate, record start, and the
+    sample where the question's window starts). Like run_phase_picker, no picks are written."""
+    import numpy as np
+    import obspy
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for qid, t in _traces().items():
+        st = _stream(t)
+        st.write(str(out / f"{qid}.mseed"), format="MSEED")
+        st.sort(keys=["channel"])  # E, N, Z
+        start = obspy.UTCDateTime(t["trace_start"])
+        offset = round((obspy.UTCDateTime(t["window_start"]) - start) * t["fs"])
+        np.savez(out / f"{qid}.npz", data=np.stack([tr.data for tr in st]), components="ENZ",
+                 sampling_rate_hz=t["fs"], record_start=str(start), window_start_sample=offset,
+                 window_samples=t["window_samples"])
+        n += 1
+    return n
+
+
 if __name__ == "__main__":
-    server.run()
+    import sys
+
+    if len(sys.argv) == 3 and sys.argv[1] == "--export-records":
+        print(export_records(sys.argv[2]), "records")
+    else:
+        server.run()
