@@ -6,10 +6,10 @@ Evaluate geophysical research agents on fresh, scientifically valid cases derive
 
 ## Development priorities
 
-1. Document each task's parent study, dataset revision, access terms, original metric and Repère adaptations. Distinguish agent runs from model-only baselines.
-2. Connect benchmark retrieval to hidden generation at evaluation time. Reuse existing private generators and parity checks. Freeze one draw for the agents being compared.
-3. Pilot a new imported task using the [AgentSeismo phase-picking plan](docs/benchmark_strategy.md#first-extension-to-an-imported-benchmark). Check reference picks, leakage, difficulty and replay before reporting hidden scores.
-4. Expand across methods as suitable benchmarks become available. Publish practice and hidden results separately, with scientific metrics, reliability and cost by task.
+1. [P2.3 · benchmark sources](https://github.com/mdenolle/repere/issues/8) and P3.5 · scorer rationale. Document each task's parent study, dataset revision, access terms, original metric and Repère adaptations. Distinguish agent runs from model-only baselines.
+2. [P3.3 · hidden tests](https://github.com/mdenolle/repere/issues/13). Connect benchmark retrieval to hidden generation at evaluation time. Reuse existing private generators and parity checks. Freeze one draw for the agents being compared.
+3. [P3.3 · hidden test pilot](https://github.com/mdenolle/repere/issues/13). Pilot a new imported task using the [AgentSeismo phase-picking plan](docs/benchmark_strategy.md#first-extension-to-an-imported-benchmark). Check reference picks, leakage, difficulty and replay before reporting hidden scores.
+4. [P3.4 · leaderboard](https://github.com/mdenolle/repere/issues/14) and P3.6 · method coverage. Expand across methods as suitable benchmarks become available. Publish practice and hidden results separately, with scientific metrics, reliability and cost by task.
 
 See the [benchmark strategy](docs/benchmark_strategy.md) for current coverage and acceptance criteria.
 
