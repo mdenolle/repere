@@ -20,8 +20,8 @@ pdf:
 docx:
 	$(PY) build.py --docx
 
-# Fig. 1 is generated from site/data/skill_lift.json — the actual live results.
-# Never hand-edit the figure; re-run the eval and rebuild.
+# Fig. 1 uses paper/figures/skill_lift_20260713.json from commit 4fc8e1d.
+# Never hand-edit the figure; rebuild from the pinned export.
 figures:
 	cd .. && pixi run -e full python scripts/make_paper_figure.py
 

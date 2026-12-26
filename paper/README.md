@@ -61,8 +61,7 @@ largest gaps, both of which a reviewer will raise immediately:
 1. **Two evaluations, both from one of three proposed families.** The taxonomy is
    currently *proposed*, not *demonstrated*. One eval from the document-based or
    research-workflow family fixes this.
-2. **Single run, no confidence intervals.** The local models cost \$0 to re-run;
-   there is no defensible reason to submit point estimates.
+2. **Single run, no confidence intervals.** Repeat the experiment and report uncertainty. Local runs incur compute costs even without API charges.
 
 The manuscript is written so these slots are visible rather than hidden. Fill
 them before submitting, or the reviews will fill them for you.
