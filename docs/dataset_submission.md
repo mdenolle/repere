@@ -1,5 +1,7 @@
 # Submitting a dataset to Repère
 
+Start with the [benchmark strategy](benchmark_strategy.md). Identify the geophysical method, parent paper or report, repository and dataset revision, then specify which transformations preserve the scientific task and how reference answers will be verified. Public-only contributions can enter as practice sets.
+
 This is the contributor guide for adding an evaluation dataset. It covers the
 **strict row schema**, the **public/hidden split policy** that keeps scores
 honest, the **Hugging Face hosting design** (proposed), and the concrete

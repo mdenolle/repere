@@ -1,22 +1,21 @@
 # Repère roadmap
 
-This document is the canonical plan for Repère. Each item below corresponds
-one-to-one with a GitHub issue under the `astabench-alignment` label; the issue
-links back to the section here. The roadmap is the **planning view**; the
-issues are the **execution view**.
-
 ## Goal
 
-Bring Repère's eval framework into alignment with the standards established
-by [AstaBench](https://allenai.org/asta/bench) and [InspectAI](https://inspect.aisi.org.uk/),
-without giving up the three things that make Repère distinct:
+Evaluate geophysical research agents on fresh, scientifically valid cases derived from existing benchmarks. Organize results by geophysical method. Start with a few methods and extend coverage through published studies and their parent repositories.
 
-- a **frugality-first** framing (skill-lift, cost-Pareto, BudgetGuard);
-- a **parametric truth set** (`events.yaml` → 5 derived suites);
-- **negative-case discipline** (no-event windows are first-class items).
+## Development priorities
 
-Anything that conflicts with those three is a deal-breaker. Everything else is
-on the table.
+1. [P2.3 · benchmark sources](https://github.com/mdenolle/repere/issues/8) and P3.5 · scorer rationale. Document each task's parent study, dataset revision, access terms, original metric and Repère adaptations. Distinguish agent runs from model-only baselines.
+2. [P3.3 · hidden tests](https://github.com/mdenolle/repere/issues/13). Connect benchmark retrieval to hidden generation at evaluation time. Reuse existing private generators and parity checks. Freeze one draw for the agents being compared.
+3. [P3.3 · hidden test pilot](https://github.com/mdenolle/repere/issues/13). Pilot a new imported task using the [AgentSeismo phase-picking plan](docs/benchmark_strategy.md#first-extension-to-an-imported-benchmark). Check reference picks, leakage, difficulty and replay before reporting hidden scores.
+4. [P3.4 · leaderboard](https://github.com/mdenolle/repere/issues/14) and P3.6 · method coverage. Expand across methods as suitable benchmarks become available. Publish practice and hidden results separately, with scientific metrics, reliability and cost by task.
+
+See the [benchmark strategy](docs/benchmark_strategy.md) for current coverage and acceptance criteria.
+
+## Historical infrastructure plan
+
+The phases below track the original AstaBench and InspectAI alignment issues under the `astabench-alignment` label.
 
 ## Phases
 

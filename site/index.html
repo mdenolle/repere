@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Repère EvalHub — evidence-based, cost-aware evaluation of AI agents for geoscience. Three eval families, deterministic scoring, an open cost-vs-performance leaderboard."
+      content="Repère evaluates geophysical research agents using benchmarks from published studies and hidden variations within the same domain."
     />
     <title>Repère EvalHub — evaluating AI for geoscience</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -36,13 +36,12 @@
         </nav>
 
         <div class="hero-inner">
-          <p class="eyebrow">Evidence over hype · AI for geoscience</p>
-          <h1>Does the AI actually do the science — and what does it cost?</h1>
+          <p class="eyebrow">Geophysical research agents</p>
+          <h1>Can an agent apply a geophysical method to a fresh case?</h1>
           <p>
-            An open evaluation hub for scientific AI agents in the geosciences. We measure
-            whether a model or agent clears a task-specific <strong>quality floor</strong>, and
-            what it <strong>costs</strong> to get there — so labs adopt AI on measured evidence,
-            not demos and anecdotes.
+            Repère builds on benchmarks from geophysical studies. Our goal is to draw new,
+            hidden cases at evaluation time while preserving the scientific question and
+            the conditions of the original study.
           </p>
           <div class="hero-actions">
             <a class="button primary" href="#leaderboard">See the evidence</a>
@@ -57,92 +56,32 @@
       <section id="why">
         <div class="section-head">
           <p class="eyebrow">Why this exists</p>
-          <h2>Geoscience needs proof, not vibes.</h2>
-          <p class="lede">
-            AI is arriving in seismology, geodesy and Earth science faster than our ability to
-            check it. A model that writes fluent code can still fetch the wrong station,
-            hallucinate an earthquake in a quiet window, or round a magnitude away. Frontier
-            models are also expensive, and most labs cannot pay a premium for every step of a
-            workflow. We answer three questions at once.
-          </p>
+          <h2>From a published benchmark to a hidden test</h2>
+          <p class="lede">Repère already imports public AgentSeismo datasets and builds private
+            variants for two other tasks. Connecting these steps in a single evaluation is the next goal.</p>
         </div>
         <div class="grid-3">
-          <article class="card">
-            <h3>Is it right?</h3>
-            <p>
-              Scored against reference truth with a numeric tolerance wherever possible — not a
-              vibe check. Negative cases (a window with <em>no</em> event) are first-class, so we
-              catch confident hallucination, not just missed detections.
-            </p>
-          </article>
-          <article class="card">
-            <h3>What did it cost?</h3>
-            <p>
-              Every point carries real token cost in dollars. The interesting winner is not the
-              highest score — it is the cheapest system that still clears the quality floor.
-            </p>
-          </article>
-          <article class="card">
-            <h3>Is it reproducible?</h3>
-            <p>
-              Pinned sandboxes, deterministic scorers, versioned skills and a hidden test split
-              mean a score means the same thing next month — and cannot be gamed by training on
-              the answers.
-            </p>
-          </article>
+          <article class="card"><h3>Reproduce the benchmark</h3>
+            <p>Trace the task to a study, pin the data version and check the original scoring method.</p></article>
+          <article class="card"><h3>Vary the case</h3>
+            <p>Change a signal or processing scenario within the study’s domain. Recompute the answer and check difficulty.</p></article>
+          <article class="card"><h3>Compare agents</h3>
+            <p>Give agents the same private cases. Report scientific accuracy, failures, tools and cost separately from public practice results.</p></article>
         </div>
       </section>
-
-      <!-- ================= CATEGORIES ================= -->
       <section id="categories">
         <div class="section-head">
-          <p class="eyebrow">How evals are organised</p>
-          <h2>Three categories of evaluation.</h2>
-          <p class="lede">
-            Research is not one kind of task, so the hub is organised by what is being evaluated
-            and how it is scored. Each eval carries a category and tags; the leaderboard below
-            filters on them.
-          </p>
+          <p class="eyebrow">Geophysical methods</p>
+          <h2>Starting coverage</h2>
+          <p class="lede">Each area can grow as research groups contribute benchmarks from their studies.</p>
         </div>
         <div class="cats">
-          <article class="card cat">
-            <h3><span class="dot" style="background:var(--c1)"></span>Document-based</h3>
-            <p>
-              Reading and reasoning over the literature: review, critique, translation,
-              interpolation, retrieval-augmented QA, and multimodal figure interpretation.
-              Scored by retrieval metrics, domain-term preservation and citation grounding.
-            </p>
-            <div class="tags">
-              <span class="tag">RAG</span><span class="tag">translation</span>
-              <span class="tag">multimodal</span><span class="tag soon">lit-review · soon</span>
-              <span class="tag soon">RCA Atlas Q&amp;A · soon</span>
-            </div>
-          </article>
-          <article class="card cat">
-            <h3><span class="dot" style="background:var(--c2)"></span>Software-agent</h3>
-            <p>
-              Agents that drive real scientific software: write the detector, run the pipeline,
-              produce the data product. Scored by sandboxed execution and numerical regression
-              against a reference within tolerance.
-            </p>
-            <div class="tags">
-              <span class="tag">STA/LTA detector</span><span class="tag">dv/v · codameter</span>
-              <span class="tag soon">noisepy · soon</span><span class="tag soon">specfem · soon</span>
-              <span class="tag soon">seisbench · soon</span><span class="tag soon">RCA Atlas agent tasks · soon</span>
-            </div>
-          </article>
-          <article class="card cat">
-            <h3><span class="dot" style="background:var(--c3)"></span>Research-workflow</h3>
-            <p>
-              Orchestrators that decide which sub-agents to call, in what order, with what
-              dependencies. Scored on the <em>trajectory</em> — the call DAG versus a reference —
-              plus frugal fan-out, not just the final answer.
-            </p>
-            <div class="tags">
-              <span class="tag">orchestration</span><span class="tag">trajectory-DAG</span>
-              <span class="tag soon">dynamic workflows · soon</span><span class="tag soon">RCA Atlas routing · soon</span>
-            </div>
-          </article>
+          <article class="card cat"><h3>Subsurface structure monitoring</h3>
+            <p>Estimate seismic velocity changes and choose processing parameters with codameter.</p></article>
+          <article class="card cat"><h3>Earthquake catalog building</h3>
+            <p>Detect events, pick seismic phases, verify candidates and recover published association settings.</p></article>
+          <article class="card cat"><h3>Geophysical observing networks</h3>
+            <p>Planned work will test questions about the Regional Cabled Array with and without Atlas retrieval.</p></article>
         </div>
       </section>
 
@@ -150,9 +89,9 @@
       <section id="leaderboard">
         <div class="section-head">
           <p class="eyebrow">The evidence</p>
-          <h2>Cost versus performance.</h2>
+          <h2>July demonstration of cost and performance</h2>
           <p class="lede">
-            Each model appears twice: <strong>without</strong> a domain skill (hollow marker) and
+            This earlier demonstration groups tasks by workflow. Each model appears twice: <strong>without</strong> a domain skill (hollow marker) and
             <strong>with</strong> it (filled marker), joined by a line. The line <em>is</em> the
             skill lift. Up is better, left is cheaper — so the best systems sit in the
             <strong>upper-left</strong>. Hover any marker for the model version, weights and
@@ -202,16 +141,13 @@
         </div>
 
         <div class="callout" style="margin-top:22px">
-          <h3>What the live run found: whether you can be frugal depends on the task.</h3>
-          <p>
-            On dv/v <strong>parameter choice</strong>, free local models (<code>qwen2.5:7b</code>,
-            <code>llama3.1:8b</code>) reach a perfect <strong>1.00 with the domain skill —
-            matching <code>claude-haiku</code> at zero cost</strong>. On STA/LTA
-            <strong>code generation</strong>, every 7B model fails (~0.10): they import the right
-            ObsPy functions, then hand-roll a buggy detector that crashes. Only the cloud model
-            writes working code (0.56 → 0.76 with the declustering skill).
-            <strong>Skills rescue a small model on config tasks; they do not rescue one that
-            cannot write correct numerical code.</strong>
+          <h3>July 25 demonstration</h3>
+          <p>With guidance, Qwen 2.5 7B, Llama 3.1 8B and Haiku scored
+            1.00 to two decimals on 20 dv/v cases. On 11 STA/LTA cases,
+            the four local models averaged 0.05–0.11 individually and Haiku scored 0.76.
+            Zero local API charges exclude hardware and electricity.
+            <a href="data/skill_lift.json">Run data</a> ·
+            <a href="https://github.com/mdenolle/repere/blob/main/docs/benchmark_strategy.md">Benchmark strategy</a>
           </p>
         </div>
       </section>
@@ -285,9 +221,9 @@
           <p class="eyebrow">Contribute</p>
           <h2>Build an eval for your own science.</h2>
           <p class="lede">
-            An eval is your agent, your skill, and your golden data — versioned so a score means
-            the same thing a year from now, and split so it cannot be gamed by training on the
-            answers.
+            Start with a benchmark, an agent, or a new geophysical method.
+            See the <a href="https://github.com/mdenolle/repere/blob/main/CONTRIBUTING.md">contribution guide</a>
+            for the evidence and tests to include.
           </p>
         </div>
 
@@ -336,9 +272,8 @@
             <div>
               <h3>Keep a hidden test split</h3>
               <p>
-                The ranked numbers come from a <strong>hidden</strong> split whose answers are
-                never published — not in git, not on the hub. Otherwise the benchmark measures
-                memorisation, not capability. Gate it, score it server-side, and rotate it.
+                Label public results as practice. For hidden evaluation, generate private
+                variants, verify their reference answers and keep them outside agent access.
               </p>
             </div>
           </div>
@@ -367,7 +302,7 @@
 
     <footer class="site-footer">
       <div class="shell" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;width:100%">
-        <span>Repère EvalHub · cost-aware, rigor-preserving evaluation for geoscience AI · <a href="https://github.com/gaia-hazlab">GAIA HazLab</a></span>
+        <span>Repère EvalHub · evaluation of geophysical research agents · <a href="https://github.com/gaia-hazlab">GAIA HazLab</a></span>
         <span>Code and golden data are private by design; this site is the public face.</span>
       </div>
     </footer>
