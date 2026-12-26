@@ -1,0 +1,40 @@
+# Curated software versus curated practice, the three-cell version.
+#
+#   1. curated agent: AgentSeismo's instructions + the curated SeisBench picker tool
+#      (phase_picking_tools in catalog_tools.yaml; already run)
+#   2. practice without software: AgentSeismo's instructions + Python (numpy, scipy) and the web
+#   3. neither: Python (numpy, scipy) and the web, no instructions
+#
+# Cells 2 and 3 share one sandbox: the model installs and assembles what it chooses. The web goes
+# through a filtering proxy that blocks the hosts holding the answers (dataset hosts, earthquake
+# catalogs, data centres; tasks.ANSWER_HOSTS) and every non-public address. SeisBench weights are
+# cached read-only because their host is blocked. Every request is logged in the transcript, and
+# integrity flags record answers that were looked up or made up (integrity.py); flags never change
+# a score.
+#
+#   pixi run -e rca python -m repere_suites.agentseismo.run config/agentseismo/catalog_net.yaml
+suite: agentseismo
+category: earthquake_catalog_building
+experiment_id: agentseismo-catalog-net-v0.1
+
+models:
+  - qwen3.5-4b
+  - qwen3.5-9b
+  - qwen3.5-27b
+  - qwen3.6-27b
+  - gemma4-e4b
+  - gemma4-12b
+  - gemma4-31b
+  - olmo3-7b
+  - olmo3.1-32b
+
+tasks:
+  phase_picking_net_guided: {task: phase_picking, window_length_samples: 2000, condition: python_net, practice: agentseismo}
+  phase_picking_net: {task: phase_picking, window_length_samples: 2000, condition: python_net, practice: none}
+
+epochs: 1  # about 2-4 min a question with 25 tool calls and installs
+max_samples: 8
+generation:
+  temperature: 0.7
+  seed: null
+  max_tokens: 4096

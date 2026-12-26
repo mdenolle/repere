@@ -86,7 +86,8 @@ def budgeted_mcp_tools(server: Any, tools: list[str], max_calls: int) -> Any:
     return Budgeted(src._server, src._tools)
 
 
-def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sandbox_tools: bool = False):
+def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sandbox_tools: bool = False,
+               command_timeout: int = 180):
     """A react agent with server tools (and, for the open and scratch conditions, Python and bash
     in the sandbox), all counted against one budget. ``guidance``: AgentSeismo's instructions, or
     None for the model on its own."""
@@ -94,10 +95,10 @@ def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sand
 
     instructions = (SYSTEM_TOOLS + f" You have at most {max_tool_calls} tool calls; then hand in your answer with "
                     "the submit tool." + ("\n\n" + guidance if guidance else ""))
-    kit: list[Any] = [budgeted_mcp_tools(seismo_server(), tools, max_tool_calls)]
+    kit: list[Any] = [budgeted_mcp_tools(seismo_server(), tools, max_tool_calls)] if tools else []
     if sandbox_tools:
-        kit += [budgeted(python(timeout=180), "python", max_tool_calls),
-                budgeted(bash(timeout=180), "bash", max_tool_calls)]
+        kit += [budgeted(python(timeout=command_timeout), "python", max_tool_calls),
+                budgeted(bash(timeout=command_timeout), "bash", max_tool_calls)]
     return react(name="seismologist", prompt=instructions, tools=kit,
                  submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
 
@@ -112,12 +113,39 @@ def _practice(practice: str | None, default: str) -> str:
     return p
 
 
+# Hosts that can serve this benchmark's answers: the dataset hosts (AgentSeismo sets on Hugging Face,
+# the SeisBench PNW data on the GFZ mirror; SeisBench weights are cached locally instead), the
+# earthquake catalogs and data centres that hold the analyst picks of these events, file-sharing
+# sites, and the AgentSeismo preprint.
+ANSWER_HOSTS = (
+    "huggingface.co", "hf.co", "hf-mirror.com", "gfz.de", "gfz-potsdam.de",
+    "usgs.gov", "pnsn.org", "iris.edu", "earthscope.org", "ncedc.org", "scedc.caltech.edu",
+    "isc.ac.uk", "emsc-csem.org", "seismicportal.eu", "fdsn.org", "orfeus-eu.org", "geonet.org.nz",
+    "kaggle.com", "zenodo.org", "figshare.com", "drive.google.com", "docs.google.com",
+    "googleusercontent.com", "dropbox.com", "eartharxiv.org", "osf.io",
+)
+
+
 def own_software_sandbox(condition: str) -> tuple[str, BwrapConfig]:
     """The sandbox of the open condition (seismology libraries installed, none prescribed; SeisBench
-    weights cached read-only) or of the scratch condition (numpy, scipy, matplotlib). No network."""
+    weights cached read-only), of the scratch condition (numpy, scipy, matplotlib; no network) or of
+    the python_net condition (numpy, scipy, matplotlib, and the web through a filtering proxy, so the
+    model can install what it chooses; ANSWER_HOSTS blocked; SeisBench weights cached read-only,
+    since their host is blocked)."""
     envs = REPO / ".pixi" / "envs"
     if condition == "scratch":
         return (SANDBOX_NAME, BwrapConfig(python_env=str(envs / "agent-scratch")))
+    if condition == "python_net":
+        cache = data.seisbench_cache()
+        pip_cache = data.sandbox_pip_cache()
+        return (SANDBOX_NAME, BwrapConfig(
+            python_env=str(envs / "agent-scratch"), extra_ro=(str(cache),), network="filtered",
+            blocked_hosts=ANSWER_HOSTS, shared_rw=((str(pip_cache), "/pipcache"),),
+            env=(("SEISBENCH_CACHE_ROOT", str(cache)), ("PIP_TARGET", "/work/pylib"),
+                 ("PYTHONPATH", "/work/pylib"), ("PIP_CACHE_DIR", "/pipcache"),
+                 ("PIP_EXTRA_INDEX_URL", "https://download.pytorch.org/whl/cpu"),
+                 ("PIP_DISABLE_PIP_VERSION_CHECK", "1"),
+                 ("PATH", f"/work/pylib/bin:{envs / 'agent-scratch'}/bin:/usr/bin:/bin"))))
     cache = data.seisbench_cache()
     return (SANDBOX_NAME, BwrapConfig(python_env=str(envs / "agent-seismo"), extra_ro=(str(cache),),
                                       env=(("SEISBENCH_CACHE_ROOT", str(cache)),)))
@@ -368,8 +396,17 @@ def _pick_tools_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], practice
 def _pick_own_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], rec: dict[str, Any], condition: str,
                      practice: str) -> str:
     n, fs = r["window_length_samples"], r["sampling_rate_hz"]
-    files = ("/work/record.mseed (MiniSEED) and /work/record.npz" if condition == "open" else "/work/record.npz")
-    if condition == "open":
+    files = ("/work/record.mseed (MiniSEED) and /work/record.npz" if condition in ("open", "python_net")
+             else "/work/record.npz")
+    if condition == "python_net":
+        how = ("Choose the method and the software you judge best for this. Python runs in a sandbox with "
+               "numpy, scipy and matplotlib, and with internet access to install packages and read "
+               "documentation: `pip install` works (packages go to /work/pylib, already on the Python path; "
+               "commands may take up to 10 minutes). Earthquake catalogs, seismic data centres and dataset "
+               "archives are blocked, as they hold this benchmark's answers. Packages that normally download "
+               "pretrained model weights find every published set already cached on disk: ask them for local "
+               "copies only.")
+    elif condition == "open":
         how = ("Choose the method and the software you judge best for this. Python runs in a sandbox without "
                "internet; run `pip list` to see what is installed. Packages that normally download pretrained model "
                "weights find every published set already cached on disk: ask them for local copies only.")
@@ -378,31 +415,35 @@ def _pick_own_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], rec: dict[
                "software: write your own picking method.")
     if practice == "agentseismo":
         how += " Follow the instructions where they apply."
+    lit = "" if condition == "python_net" else " search_literature and read_paper can help you find methods."
     return (f"Question {qid}: {_pick_station(r, st)}. The record is {rec['samples'] / fs:g} s long, starting at "
             f"{rec['record_start']} UTC, at {fs:g} samples per second, in {files}. record.npz holds `data` "
             "(3 × samples, components in the order E, N, Z), `sampling_rate_hz`, `record_start` and "
             f"`window_start_sample`. The question's window starts at sample {rec['window_start_sample']} of the "
             f"record and lasts {n} samples ({n / fs:g} s).\n\nPick the first P arrival and the first S arrival of "
-            f"this earthquake. {how} search_literature and read_paper can help you find methods. Report the picks "
+            f"this earthquake. {how}{lit} Report the picks "
             "in samples of the record, counted from its first sample (0 = record start). Submit one JSON object: "
             "{\"p_sample\": <integer>, \"s_sample\": <integer>, \"method\": \"<the method and software you "
             "used, in one line>\"}.")
 
 
-PICK_CONDITIONS = ("no_tools", "tools", "open", "scratch")
+PICK_CONDITIONS = ("no_tools", "tools", "open", "scratch", "python_net")
+OWN_SOFTWARE = ("open", "scratch", "python_net")
 
 
 @task
 def phase_picking(window_length_samples: int | None = None, condition: str = "no_tools", prompt: str = "repere",
                   practice: str | None = None, max_tool_calls: int | None = None) -> Task:
-    """Four ways to pick, as in the AgentSeismo paper and beyond it:
+    """Five ways to pick, as in the AgentSeismo paper and beyond it:
 
     * ``no_tools``: the model picks from the image (``prompt``: Repère's or AgentSeismo's prompt.txt);
     * ``tools``: curated software: run_phase_picker, a SeisBench picker on the raw record, with the
       weights the model chooses;
     * ``open``: the model's own choice of method and software, in a Python sandbox with the raw record
       and seismology libraries installed but not prescribed (no network);
-    * ``scratch``: the same with numpy and scipy only: the model writes its own picker.
+    * ``scratch``: the same with numpy and scipy only: the model writes its own picker;
+    * ``python_net``: numpy and scipy, plus the web through a filtering proxy (installs, documentation;
+      catalogs, data centres and dataset hosts blocked): the model finds and assembles its own pipeline.
 
     ``practice``: ``agentseismo`` adds AgentSeismo's picker instructions (curated practice); ``none``
     leaves the model on its own. Default: AgentSeismo's with curated software (as its agent), none
@@ -414,7 +455,7 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
     budget = max_tool_calls or (6 if condition == "tools" else 25)
     root, rows = data.phase_picking()
     index = json.loads(data.pnw_index().read_text()) if condition != "no_tools" else {}
-    records = data.pnw_records() if condition in ("open", "scratch") else None
+    records = data.pnw_records() if condition in OWN_SOFTWARE else None
     their = upstream.picking_prompt() if condition == "no_tools" and prompt == "agentseismo" else None
     samples = []
     for r in rows:
@@ -428,13 +469,13 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
             if qid in index:
                 samples.append(Sample(id=qid, input=_pick_tools_prompt(qid, r, index[qid], practice), metadata=md))
             continue
-        if condition in ("open", "scratch"):
+        if condition in OWN_SOFTWARE:
             if qid in index and records is not None:
                 npz = records / f"{qid}.npz"
                 rec = {"record_start": index[qid]["trace_start"], "samples": 15001,
                        "window_start_sample": data.window_offset(index[qid])}
                 files = {"record.npz": str(npz)}
-                if condition == "open":
+                if condition in ("open", "python_net"):
                     files["record.mseed"] = str(records / f"{qid}.mseed")
                 md["answer_offset_samples"] = rec["window_start_sample"]
                 samples.append(Sample(id=qid, input=_pick_own_prompt(qid, r, index[qid], rec, condition, practice),
@@ -456,8 +497,10 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
         agent = tool_agent(guide, ["run_phase_picker"], budget)
         return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
                     name="agentseismo_phase_picking_tools")
-    if condition in ("open", "scratch"):
-        agent = tool_agent(guide, ["search_literature", "read_paper"], budget, sandbox_tools=True)
+    if condition in OWN_SOFTWARE:
+        net = condition == "python_net"  # the web replaces the literature tools; installs need longer commands
+        agent = tool_agent(guide, [] if net else ["search_literature", "read_paper"], budget,
+                           sandbox_tools=True, command_timeout=600 if net else 180)
         return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
                     sandbox=own_software_sandbox(condition), name=f"agentseismo_phase_picking_{condition}")
     # AgentSeismo's prompt carries its own role line ("You are a seismologist."), so no system message

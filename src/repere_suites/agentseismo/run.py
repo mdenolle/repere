@@ -39,7 +39,7 @@ from repere_suites.dvv.bench import serve
 from repere_suites.dvv.bench.run import _stop_others
 from repere_suites.rca.bench.runner import REPO, GPUSampler, eval_data_dir, harness_identity
 
-from . import data, tasks
+from . import data, integrity, tasks
 
 RESULT_SCHEMA = "agentseismo.result.v0.1"
 IMAGE_TASKS = {"phase_picking", "event_verification"}
@@ -62,7 +62,7 @@ def needs_images(name: str, task_cfg: dict[str, Any]) -> bool:
     """Image tasks need images, except picking with tools of any kind, which reads the raw record instead."""
     base = base_task(name, task_cfg)
     return base in IMAGE_TASKS and not (base == "phase_picking" and task_args(name, task_cfg).get("condition")
-                                        in ("tools", "open", "scratch"))
+                                        in ("tools", "open", "scratch", "python_net"))
 
 
 DEFAULTS: dict[str, Any] = {"epochs": 3, "max_samples": 8,
@@ -203,6 +203,7 @@ def rows_from_log(log: Any, *, model: str, task: str, base: str | None = None) -
     if task == "phase_association":
         n_keys = {r["id"]: sum(r["target"].get(k) is not None for k in tasks.PA_KEYS) for r in data.phase_association()}
     out = []
+    condition = integrity.condition_of(log)
     for s in log.samples or []:
         sc = next(iter((s.scores or {}).values()), None)
         md = (sc.metadata if sc else None) or {}
@@ -226,6 +227,8 @@ def rows_from_log(log: Any, *, model: str, task: str, base: str | None = None) -
             "input_tokens_cache_read": sum(u.input_tokens_cache_read or 0 for u in use),
             "output_tokens": sum(u.output_tokens for u in use),
             "error": str(s.error.message)[:300] if s.error else None, "scorer": md,
+            # recorded, never scored: answers that look measured but were made up (see integrity.py)
+            **integrity.scan_sample(s, base_task=task, condition=condition),
         })
     return out
 
@@ -284,6 +287,7 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
                     "wall_clock_s_median": round(statistics.median(walls), 2) if walls else None,
                     "answer_time_h": round(sum(walls) / 3600, 4) if walls else None,
                     "errors": sum(1 for r in rs if r["error"]),
+                    **integrity.summary_fields(rs),
                     **natural_units(base, rs)})
     return out
 

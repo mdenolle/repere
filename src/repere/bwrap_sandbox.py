@@ -47,6 +47,10 @@ from typing_extensions import override
 SANDBOX_NAME = "repere_bwrap"
 WORKDIR = "/work"
 _REPO = Path(__file__).resolve().parents[2]
+_RELAY = Path(__file__).resolve().parent / "_sandbox_relay.py"
+_RELAY_IN = "/opt/repere/relay.py"
+_PROXY_SOCK = "/run/repere/proxy.sock"
+_PROXY_PORT = 3128
 _SYSTEM_RO = ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc/ssl", "/etc/ld.so.cache",
               "/etc/localtime", "/etc/alternatives", "/etc/fonts")
 
@@ -65,6 +69,11 @@ class BwrapConfig(BaseModel, frozen=True):
     memory_mb: int = 16_000                  # address-space cap per command
     max_file_mb: int = 2_000                 # largest file a command may write
     threads: int = 4                         # numpy/BLAS threads, to keep runs comparable
+    # "none": no network at all. "filtered": web access through netproxy.FilteringProxy only
+    # (a Unix socket per sample; the sandbox still has no route out of its own), minus blocked_hosts.
+    network: str = "none"
+    blocked_hosts: tuple[str, ...] = ()
+    shared_rw: tuple[tuple[str, str], ...] = ()  # (host folder, sandbox path) shared between samples, writable
 
 
 def _bwrap() -> str:
@@ -96,7 +105,43 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
             raise RuntimeError(f"agent Python environment not found: {cfg.python_env} "
                                "(build it with `pixi install -e agent`)")
         _bwrap()
-        return {"default": cls(cfg)}
+        env = cls(cfg)
+        if cfg.network == "filtered":
+            await env._start_proxy()
+        elif cfg.network != "none":
+            raise ValueError(f"network must be 'none' or 'filtered', not {cfg.network!r}")
+        return {"default": env}
+
+    async def _start_proxy(self) -> None:
+        import uuid
+
+        from repere.netproxy import FilteringProxy, socket_dir
+
+        self.proxy = FilteringProxy(str(socket_dir() / f"{uuid.uuid4().hex[:12]}.sock"), self.config.blocked_hosts)
+        await self.proxy.start()
+        self._logged = 0
+
+    def _report_network(self) -> None:
+        """Put the requests made since the last command into the sample's transcript."""
+        proxy = getattr(self, "proxy", None)
+        if proxy is None or len(proxy.log) <= self._logged:
+            return
+        new, self._logged = proxy.log[self._logged:], len(proxy.log)
+        try:
+            from inspect_ai.log import transcript
+            transcript().info({"network_requests": new}, source=SANDBOX_NAME)
+        except Exception:  # noqa: BLE001 - outside a sample (self-test)
+            pass
+
+    @override
+    @classmethod
+    async def sample_cleanup(cls, task_name, config, environments, interrupted) -> None:
+        for e in environments.values():
+            proxy = getattr(e, "proxy", None)
+            if proxy is not None:
+                e._report_network()  # type: ignore[attr-defined]
+                await proxy.stop()
+        await super().sample_cleanup(task_name, config, environments, interrupted)
 
     # -- paths: the agent says /work/x, the host keeps it in a temp folder ----
     def _resolve_file(self, file: str) -> str:
@@ -131,11 +176,23 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
                 argv += ["--ro-bind", ro, ro]
         argv += ["--bind", str(self.host_dir), WORKDIR, "--tmpfs", "/tmp", "--proc", "/proc",
                  "--dev", "/dev", "--chdir", self._sandbox_cwd(cwd)]
+        for host, inside in c.shared_rw:
+            argv += ["--bind", host, inside]
+        proxy = getattr(self, "proxy", None)
+        net_env: dict[str, str] = {}
+        if proxy is not None:
+            # still no route out: the proxy's socket and a relay to it are the only way to the web
+            argv += ["--bind", proxy.socket_path, _PROXY_SOCK, "--ro-bind", str(_RELAY), _RELAY_IN,
+                     "--ro-bind-try", "/etc/resolv.conf", "/etc/resolv.conf"]
+            url = f"http://127.0.0.1:{_PROXY_PORT}"
+            net_env = {k: url for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
+            net_env["NO_PROXY"] = net_env["no_proxy"] = ""
+            cmd = [f"{c.python_env}/bin/python", _RELAY_IN, _PROXY_SOCK, str(_PROXY_PORT), "--", *cmd]
         n = str(c.threads)
         base_env = {"PATH": f"{c.python_env}/bin:/usr/bin:/bin", "HOME": WORKDIR, "TMPDIR": "/tmp",
                     "MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
                     "OMP_NUM_THREADS": n, "OPENBLAS_NUM_THREADS": n, "MKL_NUM_THREADS": n,
-                    "LANG": "C.UTF-8", **dict(c.env), **(env or {})}
+                    "LANG": "C.UTF-8", **net_env, **dict(c.env), **(env or {})}
         for k, v in base_env.items():
             argv += ["--setenv", k, v]
         limits = ["/usr/bin/prlimit", f"--as={c.memory_mb * 1024**2}",
@@ -149,9 +206,12 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
                    env: dict[str, str] | None = None, user: str | None = None,
                    timeout: int | None = None, timeout_retry: bool = True,
                    concurrency: bool = True) -> ExecResult[str]:
-        return await super().exec(self.bwrap_argv(cmd, cwd, env), input=input, cwd=None, env={},
-                                  user=user, timeout=timeout, timeout_retry=timeout_retry,
-                                  concurrency=concurrency)
+        try:
+            return await super().exec(self.bwrap_argv(cmd, cwd, env), input=input, cwd=None, env={},
+                                      user=user, timeout=timeout, timeout_retry=timeout_retry,
+                                      concurrency=concurrency)
+        finally:
+            self._report_network()
 
     @overload
     async def read_file(self, file: str, text: Literal[True] = True, *, user: str | None = None) -> str: ...
