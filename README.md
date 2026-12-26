@@ -46,7 +46,7 @@ The [July demonstration](docs/laptop_scale_mvp.md) compares four local models wi
 
 ## From published benchmarks to hidden tests
 
-Repère can fetch pinned AgentSeismo practice sets and separately build private STA/LTA and codameter variants. A common run-time workflow connecting these steps is planned. A public benchmark score measures performance on the published cases. A hidden within-domain score requires a fresh, validated variant with an independently computed answer.
+Repère can fetch pinned AgentSeismo practice sets and separately build private STA/LTA and codameter variants. The [phase-picking pilot](docs/hidden_picking.md) connects pinned benchmark retrieval, private waveform transformations and Inspect scoring at run time. A public benchmark score measures performance on the published cases. A hidden within-domain score requires a fresh, validated variant with an independently computed answer.
 
 To add a method or task, start with the [parent study and transformation rules](docs/benchmark_strategy.md), then follow the [dataset guide](docs/dataset_submission.md).
 

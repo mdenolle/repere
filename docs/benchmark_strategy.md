@@ -28,4 +28,4 @@ For AgentSeismo phase picking, start from authorized waveforms with analyst P an
 
 Report P and S mean absolute error by window length and missing picks as specified by the [parent card](https://huggingface.co/datasets/AgentSeismo/vlm-phase-picking). Report Repère's 0.5-second hit rate separately. For association settings, changing a study region would invalidate its published answer. Keep that task public until new reference settings can be validated.
 
-This extension is proposed. Today's [hidden split workflow](dataset_submission.md#5e-building-the-hidden-split-generators-rules-parity) builds private files before evaluation. Automatic import and generation in one run remains a development goal.
+The [phase-picking pilot](hidden_picking.md) implements this extension in memory. Today's [hidden split workflow](dataset_submission.md#5e-building-the-hidden-split-generators-rules-parity) builds private files before evaluation. The older file-based generators remain separate from this pilot.
