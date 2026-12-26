@@ -15,8 +15,12 @@ task=src/repere_suites/agentseismo/hidden_picking.py@hidden_picking
 for control in true false; do
   inspect eval "$task" --model "$MODEL" -T control="$control" -T draw=round1 -T window_length_samples=2000
 done
+# Before unsetting the seed, supply the two private .eval paths in this order.
+python -m repere_suites.agentseismo.paired_report "$CONTROL_LOG" "$HIDDEN_LOG" --draw round1
 unset REPERE_SECRET_SEED
 ```
+
+The report expects one complete run per condition. It verifies the replayed image hashes, matches scores by trace, and computes a percentile interval for the change in hit rate using 10,000 paired trace resamples. This interval addresses variation across traces in one draw. It does not capture variation across draws or model runs.
 
 For replay, retain the seed privately before unsetting it. Use the same seed, draw, archive, software versions and window length across agents. Reuse an input only within its intended comparison. Check the images_sha256 value across agents for each condition. Rotate the seed for an independent evaluation. The task downloads pinned public benchmark data or uses the Hugging Face cache. Set HF_HUB_OFFLINE=1 for a fully cached run. Raw PNW waveforms must already be available locally.
 

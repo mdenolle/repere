@@ -134,3 +134,35 @@ def test_s_gate_independent_of_vertical(generator):
     v.record["raw"][1:, 600] = 1
     with pytest.raises(ValueError, match="S difficulty parity"):
         s_parity(batch)
+
+
+def test_report_pairs_by_replayed_hash_and_rejects_partial_log():
+    from types import SimpleNamespace as Obj
+
+    pytest.importorskip("inspect_ai")
+    pytest.importorskip("PIL")
+    from repere_suites.agentseismo.paired_report import ordered_scores, summarize
+
+    metadata = dict.fromkeys(
+        ("split", "source", "rules_version", "window_samples", "images_sha256"), "a"
+    )
+    task = Obj(metadata=metadata, dataset=[Obj(id="first"), Obj(id="second")])
+    first = Obj(value=0.5, metadata={"p_error_s": 0.1, "s_error_s": None})
+    second = Obj(value=0.0, metadata={"p_error_s": -0.9, "s_error_s": None})
+    samples = [
+        Obj(id="second", scores={"picks": second}, error=None),
+        Obj(id="first", scores={"picks": first}, error=None),
+    ]
+    log = Obj(status="success", eval=Obj(metadata=metadata.copy()), samples=samples)
+    ordered = ordered_scores(log, task)
+    assert ordered == [first, second]
+    report = summarize(ordered)
+    assert report["hit_rate"] == 0.25
+    assert report["p"]["mae_ms"] == 500
+    assert report["s"]["mae_ms"] is None
+    log.samples.pop()
+    with pytest.raises(ValueError, match="one result"):
+        ordered_scores(log, task)
+    log.eval.metadata["images_sha256"] = "b"
+    with pytest.raises(ValueError, match="Replay mismatch"):
+        ordered_scores(log, task)
