@@ -148,7 +148,7 @@ justified tolerance, repeated trials and local operating costs.
 
 ### Simulated and live outcomes on an earlier prompt
 
-The [development report](https://github.com/mdenolle/repere/blob/4d2672f/docs/laptop_scale_mvp.md#L94-L106)
+The [development report](https://github.com/mdenolle/repere/blob/874bfdf/docs/laptop_scale_mvp.md#L94-L106)
 records simulated scores of 0.36 and 0.82 on an earlier detection task.
 The first live run scored zero on every case. That prompt presented roughly
 a thousand raw samples for direct analysis. The revised E1 task instead
@@ -290,8 +290,8 @@ They do not establish total inference calls or harness error counts.
 ### Proposed extensions for reliability, robustness and the cost frontier
 
 A single score conflates two questions a laboratory must keep apart: whether a
-system is capable, and whether it is dependable. We therefore report each
-configuration over $K$ repeats and derive three further quantities from them.
+system is capable, and whether it is dependable. We propose evaluating each
+configuration over $K$ repeats to derive three further quantities from them.
 
 **Self-agreement.** For each record we compute $(2\hat{p}-1)^2$, where
 $\hat{p}$ is the fraction of repeats that clear the task's quality floor. The
@@ -303,7 +303,7 @@ $K$ binary draws estimates $\hat{p}(1-\hat{p})$, so the ratio reduces to the
 constant $K/(K-1)$ and the expression is negative for every record that is not
 unanimous.
 
-**Robustness.** We re-run each task against a degraded environment and report
+**Robustness.** We would re-run each task against a degraded environment and report
 the retained accuracy $\min(\mathrm{Acc}_{\text{perturbed}} /
 \mathrm{Acc}_{\text{baseline}}, 1)$ under three perturbations: injected
 service faults at rate $p=0.2$ (FDSN 503 and timeout responses, partial returns
@@ -322,7 +322,7 @@ randomised mixture of two systems is itself deployable, so a configuration lying
 inside it is dominated by a strategy that can be run; the origin belongs to the
 set because declining to deploy is always available. The frontier is computed
 within each evaluation, never across them: a perfect score on parameter
-selection and a perfect score on retrieval are not commensurable. We report the
+selection and a perfect score on retrieval are not commensurable. We would report the
 frontier on tokens as well as on dollars, since the dollar axis is a function of
 a price list that will change after publication.
 
