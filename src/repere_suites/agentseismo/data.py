@@ -58,3 +58,57 @@ def event_verification() -> tuple[Path, list[dict[str, Any]]]:
 
 
 EVENT_FIGURES = ("map", "moveout_Z", "moveout_1N", "moveout_2E")
+
+
+# ---------------------------------------------------------------------------
+# raw records behind the phase-picking questions (for the "tools" condition)
+# ---------------------------------------------------------------------------
+PNW_DEFAULT = "/fd2/niyiyu_data/PNWML"  # SeisBench PNW dataset on the evaluation server
+
+
+def pnw_dir() -> Path:
+    import os
+
+    return Path(os.environ.get("PNW_DATASET_DIR") or PNW_DEFAULT)
+
+
+@cache
+def pnw_index() -> Path:
+    """JSON index: question id (vp000001_w2000) -> the record in the SeisBench PNW dataset that the
+    picking image was drawn from, and its window. Built once into the evaluation data folder.
+
+    The index keeps where the record is and the station position; it never holds the
+    reference picks, so the tool server that reads it cannot hand them out."""
+    import os
+
+    import pandas as pd
+
+    base = Path(os.environ.get("REPERE_EVAL_DATA_DIR") or Path(__file__).resolve().parents[3] / "data" / "private")
+    out = base / "cache" / f"agentseismo_pnw_index_{PINS['phase_picking']['revision'][:12]}.json"
+    if out.is_file():
+        return out
+    _, rows = phase_picking()
+    md = pd.read_csv(pnw_dir() / "metadata.csv", low_memory=False,
+                     usecols=["event_id", "station_network_code", "station_code", "station_channel_code",
+                              "station_latitude_deg", "station_longitude_deg", "trace_name", "trace_start_time",
+                              "trace_sampling_rate_hz"])
+    md = md[md.event_id.isin({r["source_event_id"] for r in rows})]
+    idx = {}
+    for r in rows:
+        net, sta, loc, cha = r["station_id"].split(".")
+        hit = md[(md.event_id == r["source_event_id"]) & (md.station_network_code == net)
+                 & (md.station_code == sta) & (md.station_channel_code == cha)]
+        if hit.empty:
+            continue
+        h = hit.iloc[0]
+        idx[Path(r["file_name"]).stem] = {
+            "trace_name": h.trace_name, "trace_start": h.trace_start_time, "fs": float(h.trace_sampling_rate_hz),
+            "window_start": r["window_start_time"], "window_samples": int(r["window_length_samples"]),
+            "net": net, "sta": sta, "loc": "" if loc == "--" else loc, "cha": cha,
+            "station_latitude_deg": float(h.station_latitude_deg),
+            "station_longitude_deg": float(h.station_longitude_deg)}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(idx))
+    tmp.replace(out)
+    return out

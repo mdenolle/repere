@@ -1,0 +1,44 @@
+# AgentSeismo tasks with and without tools, as in the AgentSeismo paper (base model vs agent).
+#
+# Prompts and agent instructions are AgentSeismo's own, read at run time from a local copy of
+# the private AgentSeismo repository (AGENTSEISMO_SRC; never copied into Repère). The tools are
+# served by src/repere_suites/agentseismo/seismo_mcp.py (seismo environment): SeisBench pickers
+# run on the raw PNW records, a PyOcto check, and literature search (OpenAlex) with paper reading
+# standing in for the paper's web and corpus search. Read docs/agentseismo_in_repere.md.
+#
+#   pixi run -e rca python -m repere_suites.agentseismo.run config/agentseismo/catalog_tools.yaml
+suite: agentseismo
+category: earthquake_catalog_building
+experiment_id: agentseismo-catalog-tools-v0.1
+
+models:
+  - qwen3.5-4b
+  - qwen3.5-9b
+  - qwen3.5-27b
+  - qwen3.6-27b
+  - gemma4-e4b
+  - gemma4-12b
+  - gemma4-31b
+  - olmo3-7b
+  - olmo3.1-32b
+
+tasks:
+  # Phase picking. No tools: the VLM picks from the image with AgentSeismo's prompt.txt.
+  # Tools: no image; the model chooses SeisBench weights (AgentSeismo's picker instructions)
+  # and runs the picker on the raw record. Text-only models run this one too.
+  phase_picking: {window_length_samples: 2000, prompt: agentseismo}
+  phase_picking_tools: {task: phase_picking, window_length_samples: 2000, condition: tools}
+  # Phase association. No tools: the base model. Tools: AgentSeismo's association
+  # instructions, literature search, paper reading and a PyOcto check.
+  phase_association: {condition: no_tools}
+  phase_association_tools: {task: phase_association, condition: tools}
+  # Event verification: AgentSeismo's verifier prompt with expert criteria (the paper's
+  # training-free comparison). AgentSeismo has no tools for this step.
+  event_verification: {prompt: criteria}
+
+epochs: 3
+max_samples: 8
+generation:
+  temperature: 0.7
+  seed: null
+  max_tokens: 4096

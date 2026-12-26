@@ -1,7 +1,11 @@
 """Inspect tasks for three AgentSeismo test sets.
 
-The prompts here are Repère's own: AgentSeismo's original prompts were not
-available. Scores follow each dataset card where the card defines one
+Two kinds of prompt: Repère's own (``prompt="repere"``, the first runs) and AgentSeismo's
+(``prompt="agentseismo"``), read at run time from a local copy of the private AgentSeismo
+repository (see upstream.py). Two conditions, as in the AgentSeismo paper: ``no_tools``
+(the base model) and ``tools`` (the model with AgentSeismo's instructions and the tools its
+agent uses: SeisBench pickers, PyOcto, literature search; seismo_mcp.py serves them over MCP).
+Scores follow each dataset card where the card defines one
 (phase association: exact matches pooled over every reported parameter). Where it does not, the rule is
 Repère's and stated in the scorer. Integrity is unchanged from the dv/v suite:
 the answer is read from the model's final message only.
@@ -12,24 +16,82 @@ the answer is read from the model's final message only.
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
+from pathlib import Path
 from typing import Any
 
 from inspect_ai import Task, task
 from inspect_ai.agent import AgentSubmit, react
 from inspect_ai.dataset import MemoryDataset, Sample
-from inspect_ai.model import ChatMessageUser, ContentImage, ContentText
+from inspect_ai.model import ChatMessageSystem, ChatMessageUser, ContentImage, ContentText
 from inspect_ai.scorer import Metric, SampleScore, Score, Target, mean, metric, scorer
-from inspect_ai.solver import TaskState, generate, system_message
-from inspect_ai.tool import python
+from inspect_ai.solver import Generate, TaskState, generate, solver, system_message
+from inspect_ai.tool import mcp_server_stdio, mcp_tools, python
 
 from repere.bwrap_sandbox import SANDBOX_NAME, BwrapConfig
 
-from . import data
+from . import data, upstream
+
+REPO = Path(__file__).resolve().parents[3]
 
 SYSTEM = ("You are an experienced observational seismologist. Answer from your knowledge of the "
           "data and the literature. Report only what you can support.")
+
+
+SYSTEM_TOOLS = ("You are an experienced observational seismologist working with software tools. Use the tools "
+                "to support your answer, follow the instructions below, and report only what you can support.")
+
+
+@solver
+def verbatim_system(text: str):
+    """A system message used as written (Inspect's system_message() fills {braces} from metadata)."""
+
+    async def solve(state: TaskState, generate: Generate) -> TaskState:
+        state.messages.insert(0, ChatMessageSystem(content=text))
+        return state
+
+    return solve
+
+
+def seismo_server():
+    """The AgentSeismo tool server (SeisBench, PyOcto, literature), one per task, in the seismo env."""
+    py = Path(os.environ.get("REPERE_SEISMO_PYTHON") or REPO / ".pixi" / "envs" / "seismo" / "bin" / "python")
+    if not py.exists():
+        raise FileNotFoundError(f"{py}: install the seismo environment (pixi install -e seismo)")
+    env = {"AGENTSEISMO_TRACE_INDEX": str(data.pnw_index()), "PNW_DATASET_DIR": str(data.pnw_dir())}
+    for k in ("HOME", "SEISBENCH_CACHE_ROOT", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"):
+        if os.environ.get(k):
+            env[k] = os.environ[k]
+    return mcp_server_stdio(name="seismo", command=str(py), args=[str(Path(__file__).with_name("seismo_mcp.py"))],
+                            env=env)
+
+
+def budgeted_mcp_tools(server: Any, tools: list[str], max_calls: int) -> Any:
+    """The server's tools, each call counted against one budget per sample (as in the dv/v suite):
+    after ``max_calls`` calls a tool returns a notice telling the model to hand in its answer.
+    A subclass of Inspect's own MCP tool source, so react() still opens the server connection."""
+    from inspect_ai.tool import ToolDef
+    from inspect_ai.tool._mcp.tools import MCPToolSourceLocal
+
+    from repere_suites.dvv.bench.task import budgeted
+
+    class Budgeted(MCPToolSourceLocal):
+        async def tools(self) -> list[Any]:
+            return [budgeted(t, ToolDef(t).name, max_calls) for t in await super().tools()]
+
+    src = mcp_tools(server, tools=tools)
+    assert isinstance(src, MCPToolSourceLocal)
+    return Budgeted(src._server, src._tools)
+
+
+def tool_agent(guidance: str, tools: list[str], max_tool_calls: int):
+    instructions = (SYSTEM_TOOLS + f" You have at most {max_tool_calls} tool calls; then hand in your answer with "
+                    "the submit tool.\n\n" + guidance)
+    return react(name="seismologist", prompt=instructions,
+                 tools=[budgeted_mcp_tools(seismo_server(), tools, max_tool_calls)],
+                 submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
 
 
 def last_json(text: str) -> dict[str, Any] | None:
@@ -155,12 +217,25 @@ def phase_association_scorer():
 
 @task
 def phase_association(condition: str = "no_tools", max_tool_calls: int = 10) -> Task:
+    """``no_tools``: the base model. ``tools``: AgentSeismo's association instructions with
+    literature search, paper reading and a PyOcto check (as its agent: PyOcto plus search).
+    ``python``: a Python sandbox, no instructions (the first agent condition)."""
     rows = data.phase_association()
-    ds = MemoryDataset([Sample(id=r["id"], input=_pa_prompt(r), metadata={"region": r["region"]}) for r in rows],
-                       name="agentseismo-phase-association")
+    tail = ("\n\nUse the tools: search_literature and read_paper to find what published studies of this region "
+            "used, and check_pyocto_parameters to check your settings with PyOcto. Then submit the JSON object."
+            if condition == "tools" else "")
+    ds = MemoryDataset([Sample(id=r["id"], input=_pa_prompt(r) + tail, metadata={"region": r["region"]})
+                        for r in rows], name="agentseismo-phase-association")
     if condition == "no_tools":
         return Task(dataset=ds, solver=[system_message(SYSTEM), generate()], scorer=phase_association_scorer(),
                     name="agentseismo_phase_association_no_tools")
+    if condition == "tools":
+        agent = tool_agent(upstream.guidance("association-parameters"),
+                           ["search_literature", "read_paper", "check_pyocto_parameters"], max_tool_calls)
+        return Task(dataset=ds, solver=agent, scorer=phase_association_scorer(),
+                    message_limit=2 * max_tool_calls + 12, name="agentseismo_phase_association_tools")
+    if condition not in ("python", "agent"):  # "agent" was its first name
+        raise ValueError(f"condition must be no_tools, tools or python, not {condition!r}")
     agent = react(name="seismologist", prompt=SYSTEM, tools=[python(timeout=120)],
                   submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
     return Task(dataset=ds, solver=agent, scorer=phase_association_scorer(),
@@ -172,6 +247,20 @@ def phase_association(condition: str = "no_tools", max_tool_calls: int = 10) -> 
 # phase picking from an image
 # ---------------------------------------------------------------------------
 PICK_TOL_S = 0.5   # Repère's success window; errors are kept so any other tolerance can be computed
+
+
+def parse_picks(text: str) -> dict[str, Any] | None:
+    """The picks in a reply: a JSON object with p_sample and s_sample (Repère's format), else the
+    ``P_ARRIVAL:`` and ``S_ARRIVAL:`` lines of AgentSeismo's prompt (the last of each)."""
+    pred = last_json(text)
+    if pred is not None and ("p_sample" in pred or "s_sample" in pred):
+        return pred
+    got = {}
+    for ph in ("P", "S"):
+        m = re.findall(rf"(?im)\b{ph}[_ ]ARRIVAL\W*?:\W*(-?\d+(?:\.\d+)?)", text or "")
+        if m:
+            got[f"{ph.lower()}_sample"] = float(m[-1])
+    return got or pred
 
 
 def score_picks(pred: dict[str, Any] | None, row: dict[str, Any]) -> dict[str, Any]:
@@ -197,7 +286,7 @@ def phase_picking_scorer():
     by_id = {r["file_name"]: r for r in rows}
 
     async def score(state: TaskState, target: Target) -> Score:
-        pred = last_json(state.output.completion)
+        pred = parse_picks(state.output.completion)
         res = score_picks(pred, by_id[state.metadata["file_name"]])
         return Score(value=res["score"], answer=json.dumps(pred) if pred else None,
                      explanation=res["reason"] or f"share of P and S picks within {PICK_TOL_S} s", metadata=res)
@@ -205,32 +294,92 @@ def phase_picking_scorer():
     return score
 
 
+def _pick_tools_prompt(qid: str, r: dict[str, Any], st: dict[str, Any]) -> str:
+    n, fs = r["window_length_samples"], r["sampling_rate_hz"]
+    return (f"Question {qid}: a three-component broadband record (channels {st['cha']}Z, {st['cha']}N, "
+            f"{st['cha']}E) at station {st['net']}.{st['sta']} (latitude {st['station_latitude_deg']:.3f}, longitude "
+            f"{st['station_longitude_deg']:.3f}), Pacific Northwest, onshore, of a local earthquake of magnitude "
+            f"{r['magnitude']} ({r['magnitude_type']}). The question's window is {n} samples ({n / fs:g} s) at "
+            f"{fs:g} samples per second.\n\nChoose the SeisBench picker weights that suit these data, following the "
+            f"instructions, and run the picker on this record with run_phase_picker (question_id \"{qid}\"). You "
+            "may run it more than once. Report the first P arrival and the first S arrival of this earthquake in "
+            "samples from the start of the window. Submit one JSON object: {\"p_sample\": <integer>, "
+            "\"s_sample\": <integer>, \"weights\": \"<the weights you used>\"}.")
+
+
 @task
-def phase_picking(window_length_samples: int | None = None) -> Task:
+def phase_picking(window_length_samples: int | None = None, condition: str = "no_tools", prompt: str = "repere",
+                  max_tool_calls: int = 6) -> Task:
+    """``no_tools``: the model picks from the image (``prompt``: Repère's or AgentSeismo's
+    prompt.txt). ``tools``: no image; the model chooses SeisBench weights with AgentSeismo's
+    picker instructions and runs the picker on the raw record (as its agent does)."""
+    if condition not in ("no_tools", "tools"):
+        raise ValueError(f"condition must be no_tools or tools, not {condition!r}")
     root, rows = data.phase_picking()
+    index = json.loads(data.pnw_index().read_text()) if condition == "tools" else {}
+    their = upstream.picking_prompt() if condition == "no_tools" and prompt == "agentseismo" else None
     samples = []
     for r in rows:
         if window_length_samples and r["window_length_samples"] != window_length_samples:
             continue
         n = r["window_length_samples"]
-        text = (f"The image shows a three-component seismogram (Z, N, E) of a local earthquake recorded at "
-                f"{r['sampling_rate_hz']:g} samples per second. The horizontal axis is in samples from the left "
-                f"edge of the window, 0 to {n} ({n / r['sampling_rate_hz']:g} s). Pick the first P arrival and the "
-                "first S arrival. End your reply with one JSON object: {\"p_sample\": <integer>, "
-                "\"s_sample\": <integer>}.")
+        qid = r["file_name"].split("/")[-1].removesuffix(".png")
+        md = {"file_name": r["file_name"], "trace_id": r["trace_id"], "source_event_id": r["source_event_id"],
+              "window_length_samples": n, "images_sent": 0 if condition == "tools" else 1}
+        if condition == "tools":
+            if qid not in index:
+                continue
+            samples.append(Sample(id=qid, input=_pick_tools_prompt(qid, r, index[qid]), metadata=md))
+            continue
+        if their is not None:
+            text = their
+        else:
+            text = (f"The image shows a three-component seismogram (Z, N, E) of a local earthquake recorded at "
+                    f"{r['sampling_rate_hz']:g} samples per second. The horizontal axis is in samples from the left "
+                    f"edge of the window, 0 to {n} ({n / r['sampling_rate_hz']:g} s). Pick the first P arrival and the "
+                    "first S arrival. End your reply with one JSON object: {\"p_sample\": <integer>, "
+                    "\"s_sample\": <integer>}.")
         msg = ChatMessageUser(content=[ContentImage(image=str(root / r["file_name"])), ContentText(text=text)])
-        samples.append(Sample(id=r["file_name"].split("/")[-1].removesuffix(".png"), input=[msg],
-                              metadata={"file_name": r["file_name"], "trace_id": r["trace_id"],
-                                        "source_event_id": r["source_event_id"],
-                                        "window_length_samples": n, "images_sent": 1}))
-    return Task(dataset=MemoryDataset(samples, name="agentseismo-phase-picking"),
-                solver=[system_message(SYSTEM), generate()], scorer=phase_picking_scorer(),
-                name="agentseismo_phase_picking")
+        samples.append(Sample(id=qid, input=[msg], metadata=md))
+    ds = MemoryDataset(samples, name="agentseismo-phase-picking")
+    if condition == "tools":
+        agent = tool_agent(upstream.guidance("picker-selection"), ["run_phase_picker"], max_tool_calls)
+        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * max_tool_calls + 12,
+                    name="agentseismo_phase_picking_tools")
+    # AgentSeismo's prompt carries its own role line ("You are a seismologist."), so no system message
+    solver = [generate()] if their is not None else [system_message(SYSTEM), generate()]
+    return Task(dataset=ds, solver=solver, scorer=phase_picking_scorer(), name="agentseismo_phase_picking")
 
 
 # ---------------------------------------------------------------------------
 # event verification from four figures
 # ---------------------------------------------------------------------------
+_LABELS = {"FALSE POSITIVE": ("False Positive", None),
+           "TRUE SEISMIC EVENT, EARTHQUAKE": ("True Seismic", "earthquake"),
+           "TRUE SEISMIC EVENT, NON-EARTHQUAKE": ("True Seismic", "non-earthquake")}
+
+
+def parse_verdict(text: str) -> dict[str, Any] | None:
+    """A verdict: a JSON object with "verdict" (Repère's format), else the ``VERDICT:`` and
+    ``SEISMIC_EVENT_TYPE:`` lines of AgentSeismo's prompts, read with AgentSeismo's own parser
+    (a bare "TRUE SEISMIC EVENT" without an event type still counts as a verdict)."""
+    pred = last_json(text)
+    if pred is not None and "verdict" in pred:
+        return pred
+    try:
+        lab = upstream.verifier_label(text)
+    except FileNotFoundError:
+        lab = None
+    if lab in _LABELS:
+        v, t = _LABELS[lab]
+        return {"verdict": v, "event_type": t}
+    m = re.findall(r"(?im)^\W*VERDICT\W*:\W*(TRUE SEISMIC(?: EVENT)?|FALSE POSITIVE)", text or "")
+    if m:
+        return {"verdict": "False Positive" if m[-1].upper().startswith("FALSE") else "True Seismic",
+                "event_type": None}
+    return pred
+
+
 def score_verdict(pred: dict[str, Any] | None, row: dict[str, Any]) -> dict[str, Any]:
     verdict = str((pred or {}).get("verdict", "")).strip().lower()
     want = row["expert_label"].lower()
@@ -263,7 +412,7 @@ def event_verification_scorer():
     by_id = {r["event_uid"]: r for r in rows}
 
     async def score(state: TaskState, target: Target) -> Score:
-        pred = last_json(state.output.completion)
+        pred = parse_verdict(state.output.completion)
         res = score_verdict(pred, by_id[state.sample_id])
         return Score(value=res["score"], answer=json.dumps(pred) if pred else None,
                      explanation=res["reason"] or "verdict matches the expert label", metadata=res)
@@ -272,23 +421,30 @@ def event_verification_scorer():
 
 
 @task
-def event_verification() -> Task:
+def event_verification(prompt: str = "repere") -> Task:
+    """``prompt``: Repère's, or one of AgentSeismo's verifier prompts (``direct``, ``criteria``,
+    ``criteria_reasoning``; the paper's training-free comparison uses ``criteria``). AgentSeismo
+    has no tools for this step: its verifier is a vision model, fine-tuned or prompted."""
     root, rows = data.event_verification()
+    first = system_message(SYSTEM) if prompt == "repere" else verbatim_system(upstream.verifier_prompt(prompt))
     samples = []
     for r in rows:
         u = r["event_uid"]
-        text = (f"An automated catalog (deep-learning phase picker and associator) proposed this event: "
-                f"{r['num_picks']} picks on {r['num_stations']} stations, located at "
-                f"{float(r['event_latitude_deg']):.3f}, {float(r['event_longitude_deg']):.3f}, depth "
-                f"{float(r['event_depth_km']):.1f} km. The images are the station map and the move-out plots of "
-                "the Z, N/1 and E/2 components (1 Hz high-pass, each trace normalized, machine P picks red, "
-                "S picks blue). Decide whether this is a real seismic event or a false positive, and, if real, "
-                "whether it is an earthquake or a non-earthquake source. End your reply with one JSON object: "
-                "{\"verdict\": \"True Seismic\" or \"False Positive\", \"event_type\": \"earthquake\", "
-                "\"non-earthquake\" or null}.")
+        if prompt == "repere":
+            text = (f"An automated catalog (deep-learning phase picker and associator) proposed this event: "
+                    f"{r['num_picks']} picks on {r['num_stations']} stations, located at "
+                    f"{float(r['event_latitude_deg']):.3f}, {float(r['event_longitude_deg']):.3f}, depth "
+                    f"{float(r['event_depth_km']):.1f} km. The images are the station map and the move-out plots of "
+                    "the Z, N/1 and E/2 components (1 Hz high-pass, each trace normalized, machine P picks red, "
+                    "S picks blue). Decide whether this is a real seismic event or a false positive, and, if real, "
+                    "whether it is an earthquake or a non-earthquake source. End your reply with one JSON object: "
+                    "{\"verdict\": \"True Seismic\" or \"False Positive\", \"event_type\": \"earthquake\", "
+                    "\"non-earthquake\" or null}.")
+        else:  # AgentSeismo: the station map first, then the move-out plots, then the event metadata
+            text = upstream.verifier_metadata_text(r)
         content: list[Any] = [ContentImage(image=str(root / "images" / f"{u}_{f}.png")) for f in data.EVENT_FIGURES]
         samples.append(Sample(id=u, input=[ChatMessageUser(content=[*content, ContentText(text=text)])],
                               metadata={"images_sent": len(content)}))
     return Task(dataset=MemoryDataset(samples, name="agentseismo-event-verification"),
-                solver=[system_message(SYSTEM), generate()], scorer=event_verification_scorer(),
+                solver=[first, generate()], scorer=event_verification_scorer(),
                 name="agentseismo_event_verification")

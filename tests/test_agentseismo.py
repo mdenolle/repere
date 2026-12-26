@@ -155,3 +155,55 @@ def test_failed_answer_keeps_its_class():
                           total_time=1.0, error=SimpleNamespace(message="server error"))
     (r,) = rows_from_log(SimpleNamespace(samples=[smp]), model="m", task="event_verification")
     assert r["label"] == rows[0]["expert_label"] and r["score"] == 0.0
+
+
+# ---------------------------------------------------------------------------
+# AgentSeismo's answer formats, config variants and the paper's units
+# ---------------------------------------------------------------------------
+def test_picks_read_from_json_or_agentseismo_lines():
+    assert tasks.parse_picks('x {"p_sample": 290, "s_sample": 534}') == {"p_sample": 290, "s_sample": 534}
+    assert tasks.parse_picks("- Reasoning: ...\n- **P_ARRIVAL:** 310\n- S_ARRIVAL: 640") == {"p_sample": 310.0,
+                                                                                       "s_sample": 640.0}
+    assert tasks.parse_picks("P_ARRIVAL: 300\n(revised) P_ARRIVAL: 305") == {"p_sample": 305.0}
+    assert tasks.parse_picks("no picks") is None
+
+
+def test_verdict_read_from_json_or_verdict_lines(monkeypatch):
+    def no_checkout(_text):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(tasks.upstream, "verifier_label", no_checkout)  # without the private checkout
+    assert tasks.parse_verdict('{"verdict": "False Positive", "event_type": null}')["verdict"] == "False Positive"
+    assert tasks.parse_verdict("REASONING: ...\nVERDICT: TRUE SEISMIC EVENT\nSEISMIC_EVENT_TYPE: EARTHQUAKE") == {
+        "verdict": "True Seismic", "event_type": None}
+    assert tasks.parse_verdict("**VERDICT:** FALSE POSITIVE")["verdict"] == "False Positive"
+    # the verdict on the line after a heading is not in the requested format: unreadable, as for AgentSeismo
+    assert tasks.parse_verdict("**Step 1: VERDICT**\n**FALSE POSITIVE**") is None
+
+
+def test_config_variants_keep_their_base_task():
+    from repere_suites.agentseismo import run
+
+    cfg = {"phase_picking": {"prompt": "agentseismo"},
+           "phase_picking_tools": {"task": "phase_picking", "condition": "tools"},
+           "phase_association_tools": {"task": "phase_association", "condition": "tools"},
+           "event_verification": {"prompt": "criteria"}}
+    assert run.base_task("phase_picking_tools", cfg) == "phase_picking"
+    assert run.task_args("phase_picking_tools", cfg) == {"condition": "tools"}
+    # picking with tools reads the raw record, so a text-only model can answer it
+    assert run.needs_images("phase_picking", cfg) and not run.needs_images("phase_picking_tools", cfg)
+    assert run.needs_images("event_verification", cfg) and not run.needs_images("phase_association_tools", cfg)
+
+
+def test_natural_units():
+    from repere_suites.agentseismo import run
+
+    picks = [{"scorer": {"p_error_s": 0.03, "s_error_s": -0.10}}, {"scorer": {"p_error_s": -0.05, "s_error_s": None}}]
+    nu = run.natural_units("phase_picking", picks)
+    assert nu["p_mae_ms"] == 40.0 and nu["s_mae_ms"] == 100.0 and nu["p_median_ms"] == 40.0
+    ev = [{"label": "True Seismic", "scorer": {"verdict_correct": True}},      # kept, real
+          {"label": "True Seismic", "scorer": {"verdict_correct": False}},     # rejected, real
+          {"label": "False Positive", "scorer": {"verdict_correct": False}},   # kept, false
+          {"label": "True Seismic", "scorer": {"verdict_correct": False, "reason": "unparseable"}}]  # rejected
+    nu = run.natural_units("event_verification", ev)
+    assert nu["precision_real"] == 0.5 and nu["recall_real"] == round(1 / 3, 4)

@@ -64,6 +64,8 @@ inspect_ai = ">=0.3.140"
 openai = ">=1.60"
 # Claude reference rows (API key in the gitignored .env.paid; never inside the sandbox).
 anthropic = ">=0.70"
+# MCP client: Inspect connects to the AgentSeismo tool server (seismo environment).
+mcp = ">=1.2"
 # codameter master (PR #60 merged): v0.4.0 physical dv/v sign (positive = velocity increase), no answer
 # generators or tutorial truth curves in the package. Pinned
 # by commit; move to the next release tag once codameter tags one.
@@ -110,11 +112,34 @@ obspy = ">=1.4"
 # by commit; move to the next release tag once codameter tags one.
 codameter = { git = "https://github.com/Denolle-Lab/codameter.git", rev = "ef6c5a053ddfcbb7f67e43cebb69af7d045c04cb" }
 
+# Seismology tools for the AgentSeismo "tools" condition: SeisBench pickers and PyOcto,
+# served to the agent over MCP by repere_suites.agentseismo.seismo_mcp (harness side;
+# the tool server reads local waveforms and returns only picker output). CPU torch.
+[feature.seismo]
+platforms = ["linux-64"]
+
+[feature.seismo.dependencies]
+python = "3.12.*"
+pytorch-cpu = ">=2.2"
+h5py = ">=3.9"
+obspy = ">=1.4"
+numpy = ">=1.26"
+pandas = ">=2.1"
+httpx = ">=0.27"
+pypdf = ">=4"
+
+[feature.seismo.pypi-dependencies]
+seisbench = ">=0.8"
+pyocto = ">=0.2"
+pyrocko = ">=2023.10"
+mcp = ">=1.2"
+
 [environments]
 default = { features = ["dev"], solve-group = "default" }
 full = { features = ["dev", "geo", "plot"], solve-group = "default" }
 rca = { features = ["dev", "geo", "plot", "rca"], solve-group = "rca" }
 agent = { features = ["sandbox"], no-default-feature = true, solve-group = "agent" }
+seismo = { features = ["seismo"], no-default-feature = true, solve-group = "seismo" }
 
 [tasks]
 test = "pytest"

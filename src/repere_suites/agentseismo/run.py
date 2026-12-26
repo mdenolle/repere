@@ -46,6 +46,23 @@ IMAGE_TASKS = {"phase_picking", "event_verification"}
 TASKS: dict[str, Callable[..., Any]] = {"phase_association": tasks.phase_association,
                                         "phase_picking": tasks.phase_picking,
                                         "event_verification": tasks.event_verification}
+
+
+def base_task(name: str, task_cfg: dict[str, Any] | None = None) -> str:
+    """A config entry's task: its ``task`` field (a variant such as ``phase_picking_tools``), else its name."""
+    return ((task_cfg or {}).get(name) or {}).get("task", name)
+
+
+def task_args(name: str, task_cfg: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in (task_cfg.get(name) or {}).items() if k != "task"}
+
+
+def needs_images(name: str, task_cfg: dict[str, Any]) -> bool:
+    """Image tasks need images, except picking with tools, which reads the raw record instead."""
+    base = base_task(name, task_cfg)
+    return base in IMAGE_TASKS and not (base == "phase_picking" and task_args(name, task_cfg).get("condition") == "tools")
+
+
 DEFAULTS: dict[str, Any] = {"epochs": 3, "max_samples": 8,
                             "generation": {"temperature": 0.7, "seed": None, "max_tokens": 4096}}
 N_BOOT = 2000
@@ -61,7 +78,7 @@ def load_config(path: Path) -> dict[str, Any]:
     cfg["generation"] = {**DEFAULTS["generation"], **(cfg.get("generation") or {})}
     if cfg.get("suite") != "agentseismo":
         raise ValueError(f"{path}: not an AgentSeismo experiment (suite: agentseismo)")
-    unknown = [t for t in cfg.get("tasks") or {} if t not in TASKS]
+    unknown = [t for t in cfg.get("tasks") or {} if base_task(t, cfg["tasks"]) not in TASKS]
     if unknown or not cfg.get("tasks"):
         raise ValueError(f"unknown or missing tasks {unknown}; choose from {sorted(TASKS)}")
     if not cfg.get("models"):
@@ -120,18 +137,19 @@ def constant_association_baseline(ids: set[str] | None = None) -> dict[str, Any]
 
 
 def baselines_for(task_cfg: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
-    """Each task's trivial answer, computed on the questions that were asked (all of them before a run)."""
+    """Each config entry's trivial answer, computed on the questions that were asked (all of them before a run)."""
     def ids(t: str) -> set[str] | None:
         return None if rows is None else {r["sample_id"] for r in rows if r["task"] == t} or None
 
     out: dict[str, dict[str, Any]] = {}
-    if "phase_association" in task_cfg:
-        out["phase_association"] = constant_association_baseline(ids("phase_association"))
-    if "event_verification" in task_cfg:
-        out["event_verification"] = {"kind": "same verdict every time", "score": 0.5}
-    if "phase_picking" in task_cfg:
-        out["phase_picking"] = fixed_pick_baseline((task_cfg["phase_picking"] or {}).get("window_length_samples"),
-                                                   ids("phase_picking"))
+    for name in task_cfg:
+        base = base_task(name, task_cfg)
+        if base == "phase_association":
+            out[name] = constant_association_baseline(ids(name))
+        elif base == "event_verification":
+            out[name] = {"kind": "same verdict every time", "score": 0.5}
+        elif base == "phase_picking":
+            out[name] = fixed_pick_baseline(task_args(name, task_cfg).get("window_length_samples"), ids(name))
     return out
 
 
@@ -174,7 +192,8 @@ def interval(task: str, qs: list[dict[str, Any]], baseline: float, seed: int = 0
 # ---------------------------------------------------------------------------
 # rows and summary
 # ---------------------------------------------------------------------------
-def rows_from_log(log: Any, *, model: str, task: str) -> list[dict[str, Any]]:
+def rows_from_log(log: Any, *, model: str, task: str, base: str | None = None) -> list[dict[str, Any]]:
+    variant, task = task, base or task
     labels: dict[str, str] = {}
     n_keys: dict[str, int] = {}
     if task == "event_verification":  # from the dataset, so a failed answer keeps its class
@@ -187,7 +206,8 @@ def rows_from_log(log: Any, *, model: str, task: str) -> list[dict[str, Any]]:
         md = (sc.metadata if sc else None) or {}
         use = list((s.model_usage or {}).values())
         out.append({
-            "schema": RESULT_SCHEMA, "model": model, "task": task, "sample_id": str(s.id), "epoch": s.epoch,
+            "schema": RESULT_SCHEMA, "model": model, "task": variant, "base_task": task, "sample_id": str(s.id),
+            "epoch": s.epoch,
             "score": float(sc.value) if sc is not None else 0.0,
             "cluster": str((s.metadata or {}).get("source_event_id") or s.id),
             "label": labels.get(str(s.id)) if task == "event_verification" else None,
@@ -239,15 +259,17 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
             q["v"].append(r["score"])
         qs = [{**q, "value": statistics.fmean(q["v"])} for q in per_q.values()]
         b = baselines.get(task, 0.0)
-        raw = raw_metric(task, qs)
-        lo, hi = interval(task, qs, b)
+        base = rs[0].get("base_task") or task
+        raw = raw_metric(base, qs)
+        lo, hi = interval(base, qs, b)
         epochs = max(len(q["v"]) for q in qs)
         walls = [r["wall_clock_s"] for r in rs if r.get("wall_clock_s") is not None]
         out.append({"model": model, "task": task, "n_questions": len(qs), "n_clusters": len({q["cluster"] for q in qs}),
-                    "epochs": epochs, "raw": round(raw, 4), "baseline": b, "skill": round(skill(task, raw, b), 4),
+                    "epochs": epochs, "raw": round(raw, 4), "baseline": b,
+                    "skill": round(skill(base, raw, b), 4),
                     "skill_lo": round(lo, 4), "skill_hi": round(hi, 4),
                     # every part right; for a one-part answer (a verdict) it is the plain accuracy, so not shown
-                    "success": None if task == "event_verification" else round(
+                    "success": None if base == "event_verification" else round(
                         statistics.fmean(r["score"] >= 0.999 for r in rs), 4),
                     "hit_real": _hit(rs, "True Seismic"), "hit_false": _hit(rs, "False Positive"),
                     "agreement": round(statistics.fmean(len(set(q["v"])) == 1 for q in qs), 4) if epochs > 1 else None,
@@ -259,7 +281,34 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
                     "usd_per_answer": _usd(model, rs),
                     "wall_clock_s_median": round(statistics.median(walls), 2) if walls else None,
                     "answer_time_h": round(sum(walls) / 3600, 4) if walls else None,
-                    "errors": sum(1 for r in rs if r["error"])})
+                    "errors": sum(1 for r in rs if r["error"]),
+                    **natural_units(base, rs)})
+    return out
+
+
+def natural_units(base: str, rs: list[dict[str, Any]]) -> dict[str, Any]:
+    """The dataset cards' own units, next to the skill: pick error in ms (over answers with a pick),
+    and precision and recall for real events (AgentSeismo's verifier metrics)."""
+    out: dict[str, Any] = {"p_mae_ms": None, "s_mae_ms": None, "p_median_ms": None, "s_median_ms": None,
+                           "precision_real": None, "recall_real": None}
+    if base == "phase_picking":
+        for ph in ("p", "s"):
+            e = [abs(r["scorer"][f"{ph}_error_s"]) * 1000 for r in rs
+                 if (r.get("scorer") or {}).get(f"{ph}_error_s") is not None]
+            if e:
+                out[f"{ph}_mae_ms"] = round(statistics.fmean(e), 1)
+                out[f"{ph}_median_ms"] = round(statistics.median(e), 1)
+    elif base == "event_verification":
+        tp = fp = fn = 0
+        for r in rs:
+            sc = r.get("scorer") or {}
+            real = r.get("label") == "True Seismic"
+            said_real = bool(sc.get("verdict_correct")) == real if sc.get("reason") != "unparseable" else False
+            tp += real and said_real
+            fp += (not real) and said_real
+            fn += real and not said_real
+        out["precision_real"] = round(tp / (tp + fp), 4) if tp + fp else None
+        out["recall_real"] = round(tp / (tp + fn), 4) if tp + fn else None
     return out
 
 
@@ -288,18 +337,28 @@ def _evaluate(name: str, model: Any, todo: list[str], cfg: dict[str, Any], run_d
     from repere_suites.dvv.bench.run import _NoGPU
 
     for t in todo:
-        task = TASKS[t](**(cfg["tasks"][t] or {}))
+        base = base_task(t, cfg["tasks"])
+        task = TASKS[base](**task_args(t, cfg["tasks"]))
         print(f"[run] {name} · {t}: {len(task.dataset)} questions × {cfg['epochs']} repeat(s)", flush=True)
         with (GPUSampler(gpus) if gpus else _NoGPU()) as gs:
             logs = inspect_eval(task, model=model, epochs=cfg["epochs"], limit=limit,
                                 max_samples=cfg["max_samples"], log_dir=str(run_dir / "logs"),
                                 display="none", fail_on_error=False, score_display=False)
         entry.setdefault("gpu", {})[t] = gs.summary()
-        new = rows_from_log(logs[0], model=name, task=t)
+        new = rows_from_log(logs[0], model=name, task=t, base=base)
         rows.extend(new)
         print(f"[run]   mean score {statistics.fmean(r['score'] for r in new):.3f} over {len(new)} answers"
               if new else "[run]   no answers", flush=True)
         write_outputs(run_dir, run, rows)
+
+
+def _upstream_commit(task_cfg: dict[str, Any]) -> str | None:
+    """The AgentSeismo commit whose prompts and instructions a run used (None when it used none)."""
+    from . import upstream
+
+    used = any(a.get("condition") == "tools" or a.get("prompt") not in (None, "repere")
+               for a in (task_args(n, task_cfg) for n in task_cfg))
+    return upstream.commit() if used else None
 
 
 def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limit: int | None = None,
@@ -338,6 +397,7 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
         "config_path": cfg["_path"], "config_sha256": cfg["_sha256"],
         "config": {k: v for k, v in cfg.items() if not k.startswith("_")},
         "harness": harness_identity(warnings), "datasets": data.PINS, "baselines": baselines,
+        "agentseismo_commit": _upstream_commit(task_cfg),
         "models": {}, "warnings": warnings, "limit": limit,
     }
     rows: list[dict[str, Any]] = []
@@ -374,7 +434,7 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
                 continue
             todo = []
             for t in task_cfg:
-                if t in IMAGE_TASKS and not prof.get("images"):
+                if needs_images(t, task_cfg) and not prof.get("images"):
                     entry["skipped_tasks"][t] = "text-only model: the task needs images"
                 else:
                     todo.append(t)
@@ -414,12 +474,15 @@ def _rescore_sample(task: str, s: Any) -> Any:
     """Score one logged answer with the current scorer (the answer is the final message, as in a run)."""
     from inspect_ai.scorer import Score
 
-    pred = tasks.last_json(s.output.completion if s.output else "")
+    text = s.output.completion if s.output else ""
     if task == "phase_association":
+        pred = tasks.last_json(text)
         res = tasks.score_phase_association(pred, {r["id"]: r["target"] for r in data.phase_association()}[str(s.id)])
     elif task == "phase_picking":
+        pred = tasks.parse_picks(text)
         res = tasks.score_picks(pred, {r["file_name"]: r for r in data.phase_picking()[1]}[s.metadata["file_name"]])
     else:
+        pred = tasks.parse_verdict(text)
         res = tasks.score_verdict(pred, {r["event_uid"]: r for r in data.event_verification()[1]}[str(s.id)])
     return Score(value=res["score"], answer=json.dumps(pred)[:500] if pred else None, metadata=res)
 
@@ -444,17 +507,25 @@ def rescore(run_dir: Path) -> Path:
     run["limit"] = None  # recomputed from the logs: set only when questions were left out
     for f in sorted(list_eval_logs(str(run_dir / "logs")), key=lambda f: f.name):
         lg = read_eval_log(f)
-        task = lg.eval.task.split("/")[-1].removeprefix("agentseismo_").removesuffix("_no_tools").removesuffix("_agent")
+        base = (lg.eval.task.split("/")[-1].removeprefix("agentseismo_").removesuffix("_no_tools")
+                .removesuffix("_agent").removesuffix("_tools"))
+        args = dict(lg.eval.task_args or {})
+        cfg_tasks = run["config"]["tasks"]
+        # the config entry this log ran (a variant such as phase_picking_tools), matched by task and arguments
+        task = next((n for n in cfg_tasks if base_task(n, cfg_tasks) == base
+                     and {k: v for k, v in task_args(n, cfg_tasks).items() if v is not None}
+                     == {k: v for k, v in args.items() if k in task_args(n, cfg_tasks) and v is not None}),
+                    base)
         model = by_id.get(lg.eval.model.removeprefix("openai-api/local/"), by_id.get(lg.eval.model, lg.eval.model))
-        run["config"]["tasks"].setdefault(task, dict(lg.eval.task_args or {}) or None)
+        cfg_tasks.setdefault(task, args or None)
         run["models"].setdefault(model, {"hf_id": lg.eval.model, "skipped_tasks": {}})
         lim = lg.eval.config.limit if lg.eval.config else None
         if isinstance(lim, int) and lg.eval.dataset.samples and lim < lg.eval.dataset.samples:
             run["limit"] = lim  # the run left questions out
         for smp in lg.samples or []:
-            smp.scores = {"rescored": _rescore_sample(task, smp)}
-        new = rows_from_log(lg, model=model, task=task)
-        if task == "phase_picking":
+            smp.scores = {"rescored": _rescore_sample(base, smp)}
+        new = rows_from_log(lg, model=model, task=task, base=base)
+        if base == "phase_picking":
             ev = {_pick_id(r): r for r in data.phase_picking()[1]}
             for r in new:
                 r["cluster"] = ev[r["sample_id"]]["source_event_id"]
