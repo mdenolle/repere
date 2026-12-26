@@ -1,12 +1,6 @@
 """Figure 1 for the framework paper: the cost-vs-performance plane.
 
-Each model contributes two points per eval — without the domain skill (hollow)
-and with it (filled) — joined by an arrow. The arrow IS the skill lift, and its
-*direction* carries the paper's thesis: for a locally-run model the arrow is
-vertical (the skill buys score at no cost), while the cloud model sits to the
-right (score bought with money).
-
-Reads the live results in site/data/skill_lift.json. Writes PNG + PDF + CSV.
+Uses the July 13 snapshot from commit 4fc8e1d. The live board changes independently.
 
     pixi run -e full python scripts/make_paper_figure.py
 """
@@ -24,12 +18,12 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
-DATA = REPO / "site" / "data" / "skill_lift.json"
+DATA = REPO / "paper" / "figures" / "skill_lift_20260713.json"
 OUT = REPO / "paper" / "figures"
 
 # Suite -> human label + panel order
 SUITES = {
-    "codameter": "E2 · dv/v processing\n(parameter selection)",
+    "dvv_processing": "E2 · dv/v processing\n(parameter selection)",
     "synthetic_stalta": "E1 · STA/LTA detection\n(code generation)",
 }
 COLORS = {
@@ -61,16 +55,9 @@ def main() -> int:
         "axes.spines.top": False,
         "axes.spines.right": False,
     })
-    # Two rows, one per cost axis. The headline claim -- free local models match
-    # the cloud model on parameter selection -- rests entirely on a $0 x-axis,
-    # and a reviewer will ask what the $0 is hiding. The answer is wall-clock
-    # time, so the figure states it rather than waiting to be asked (issue #44).
-    X_AXES = (
-        ("cost_none_usd", "cost_full_usd", "cost per run (USD)", True),
-        ("latency_none_s", "latency_full_s", "wall-clock latency per run (s)", False),
-    )
+    X_AXES = (("cost_none_usd", "cost_full_usd", "API charges per run (USD)", True),)
     fig, axgrid = plt.subplots(
-        len(X_AXES), 2, figsize=(9.2, 7.8), sharey=True, squeeze=False
+        len(X_AXES), 2, figsize=(9.2, 4.6), sharey=True, squeeze=False
     )
 
     for row_i, (kx0, kx1, xlabel, is_cost) in enumerate(X_AXES):
@@ -163,7 +150,7 @@ def main() -> int:
     fig.legend(handles=handles, loc="lower center", ncol=7, frameon=False,
                fontsize=7.6, bbox_to_anchor=(0.5, -0.02))
     fig.suptitle(
-        "Free local models match the cloud model on parameter selection — but you pay in wall-clock time, not dollars",
+        "Scores with and without guidance · 13 July 2026",
         fontsize=10, y=1.0,
     )
     fig.tight_layout(rect=(0, 0.06, 1, 0.97))
@@ -176,7 +163,7 @@ def main() -> int:
     cols = ["suite", "category", "model_id", "openness", "skill_name", "skill_version",
             "score_none", "score_full", "lift", "cost_none_usd", "cost_full_usd", "n_total"]
     with open(csv_path, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+        w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n", extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
 
