@@ -1,6 +1,10 @@
 # Repère
 
-Repère is an open evaluation framework for scientific AI agents in the geosciences. It measures whether a model or multi-agent system meets a task-specific **quality floor**, and what it **costs** to get there — so labs can adopt AI on measured evidence, not demos and anecdotes. Rigor is preserved by scoring against reference truth wherever possible; frugality is first-class because the interesting winner is the cheapest system that still clears the floor.
+Repère evaluates **geophysical research agents**. Can an agent apply a geophysical method to a fresh case within the domain of a published benchmark?
+
+We start with subsurface structure monitoring and earthquake catalog building. Geophysical observing networks are planned. We aim to expand coverage by importing benchmarks from research papers and parent repositories, then generating hidden cases at evaluation time. Scientific accuracy and reliability come first. We record tools, guidance and cost alongside the results.
+
+[Benchmark strategy and current coverage](docs/benchmark_strategy.md) · [Contribute to the leaderboard](CONTRIBUTING.md)
 
 The narrative overview lives on the [landing page](https://mdenolle.github.io/repere/) (served from [`site/`](site/)); this README is the developer guide. Every metric, tier and row-field name is defined once in [`docs/glossary.md`](docs/glossary.md).
 
@@ -28,7 +32,7 @@ Every record is a template until a named co-author verifies it.
 
 ## Task families
 
-Geoscience work is diverse, so the suite spans three families, each scored by the most verifiable method the task allows:
+The [geophysical categories](config/dashboard/categories.yaml) describe the research being tested. The following task families describe how work is performed and scored across those categories.
 
 | Family | What it tests | Scored by | Suites | Design doc |
 |---|---|---|---|---|
@@ -38,19 +42,13 @@ Geoscience work is diverse, so the suite spans three families, each scored by th
 
 Grading runs on a **scorability spectrum** — every task is pushed as far toward a deterministic reference (T0) as it will go, falling back to an LLM-judge rubric (T4) only when nothing else fits. To contribute a dataset, see [`docs/dataset_submission.md`](docs/dataset_submission.md) and copy the template in [`docs/golden_packaging/template/`](docs/golden_packaging/template/).
 
-The demo leaderboard is deliberately populated with **laptop-scale open models** (7–8B via Ollama: `qwen2.5`, `llama3.1`, `deepseek-r1`, `olmo2`) plus one cloud model as a reference ceiling. Small models make the frugality claim falsifiable (they *don't* automatically clear the quality floor), keep the board reproducible without a credit card, and are the models allowed to touch embargoed data. See [`docs/laptop_scale_mvp.md`](docs/laptop_scale_mvp.md) — which also states plainly what the demo board is and is not.
+The [July demonstration](docs/laptop_scale_mvp.md) compares four local models with one hosted model. It illustrates the effect of domain guidance on selected tasks.
 
-## Why this exists
+## From published benchmarks to hidden tests
 
-Multi-agent systems often use expensive frontier models for every step, even when a smaller model is good enough for extraction, plotting, code generation, or reporting. Repère aims to learn and enforce task-specific quality floors from hidden/private golden datasets, then route subagent work by cost subject to rigor constraints.
+Repère can fetch pinned AgentSeismo practice sets and separately build private STA/LTA and codameter variants. A common run-time workflow connecting these steps is planned. A public benchmark score measures performance on the published cases. A hidden within-domain score requires a fresh, validated variant with an independently computed answer.
 
-Initial focus:
-
-1. Define reproducible benchmark suites with deterministic scorers where possible.
-2. Maintain public sample fixtures for development.
-3. Keep full golden datasets private to reduce overfitting.
-4. Run evals on demand first.
-5. Promote to scheduled weekly GitHub Actions evals when provider credentials, budgets, and private data access are ready.
+To add a method or task, start with the [parent study and transformation rules](docs/benchmark_strategy.md), then follow the [dataset guide](docs/dataset_submission.md).
 
 ## Repository layout
 
@@ -406,12 +404,7 @@ Leaderboard rows include an `agent_condition` field so a raw `generic-coding-age
 
 ## Roadmap
 
-The current plan is in [`ROADMAP.md`](ROADMAP.md) — three phases of work
-aligning Repère with [AstaBench](https://allenai.org/asta/bench) and
-[InspectAI](https://inspect.aisi.org.uk/) standards while keeping
-Repère's distinct identity (skills system, frugality-first framing,
-parametric truth set, negative-case discipline). Each item is a candidate
-GitHub issue under the `astabench-alignment` label; bootstrap them with:
+The [roadmap](ROADMAP.md) prioritizes imported benchmarks and hidden evaluation within each method. The following commands apply only to the historical infrastructure issues.
 
 ```bash
 bash scripts/create_roadmap_issues.sh           # all items
