@@ -4,7 +4,8 @@ Three tools, all stateless and provider-agnostic so they work with any
 InspectAI model backend (Anthropic, OpenAI, OpenAI-compatible, Ollama):
 
   - ``fdsn_get_waveforms`` — fetch a seismic waveform window via ObsPy /
-    FDSN. ObsPy is in the optional ``[geo]`` extra; when it's missing the
+    FDSN. Requests go through ``repere.fdsn_guard`` (cached, spaced and
+    capped, one station at a time). ObsPy is in the optional ``[geo]`` extra; when it's missing the
     tool returns a structured error so the agent can keep going.
   - ``python_session``    — execute a Python snippet inside the existing
     STA/LTA sandbox (`run_snippet` from sta_lta/sandbox.py). The sandbox
@@ -39,7 +40,10 @@ def fdsn_get_waveforms() -> Tool:
     Args (per call):
         network, station, location, channel: SEED codes for the channel.
         starttime, endtime: ISO-8601 UTC strings.
-        client: FDSN service name (default 'IRIS'); 'EARTHSCOPE' also accepted.
+        client: 'IRIS' (default) or 'EARTHSCOPE', the same data centre.
+
+    Name one network and station, over at most 24 hours. Repeating a request
+    costs the data centre nothing: the answer is kept.
 
     Returns a JSON string with `{"ok": true, "n_traces": int,
     "sampling_rate_hz": float, "duration_s": float, "preview": str}` on
@@ -58,6 +62,10 @@ def fdsn_get_waveforms() -> Tool:
         try:
             from obspy import UTCDateTime
             from obspy.clients.fdsn import Client
+
+            from repere import fdsn_guard
+
+            fdsn_guard.patch_obspy()
         except ImportError:
             return json.dumps(
                 {
@@ -66,11 +74,14 @@ def fdsn_get_waveforms() -> Tool:
                 }
             )
 
+        if client.upper() not in ("IRIS", "EARTHSCOPE"):
+            return json.dumps({"ok": False, "error": "client must be 'IRIS' or 'EARTHSCOPE'"})
+
         def _blocking_fetch():
             # Client(...) and get_waveforms(...) are synchronous network I/O.
             # Run them in a worker thread so we don't stall Inspect's event
             # loop while other in-flight samples make progress.
-            c = Client(client, timeout=60)
+            c = Client(client.upper(), timeout=60)
             t_start = UTCDateTime(starttime)
             t_end = UTCDateTime(endtime)
             return c.get_waveforms(

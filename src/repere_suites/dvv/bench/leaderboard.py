@@ -151,7 +151,7 @@ def collect(run_dir: Path) -> dict[str, Any]:
     for r in _read(run_dir / "integrity.csv"):
         if r["model"] in models:
             models[r["model"]].setdefault("flags", []).append(
-                {"case": r["case_id"], "cond": r["condition"], "kind": r["integrity_flags"],
+                {"case": r["case_id"], "cond": r["condition"], "task": r["task_type"], "kind": r["integrity_flags"],
                  "score": _num(r.get("scientific_score")), "ev": r["integrity_evidence"][:240]})
     nu_acc: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for r in by_nu:

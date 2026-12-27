@@ -1,0 +1,45 @@
+# Curated software versus curated practice, on the AgentSeismo tasks.
+#
+# Software: curated (the SeisBench picker and PyOcto tools of seismo_mcp.py), the model's own
+# choice ("open": a Python sandbox with the raw record and seismology libraries installed but not
+# prescribed), or written from scratch ("scratch": numpy and scipy only). Practice: AgentSeismo's
+# instructions for choosing a picker and the association parameters, or none. No network in the
+# sandbox; literature search (OpenAlex) and paper reading in every tool condition.
+#
+# The runs of catalog_tools.yaml hold the other cells: picking from the image, curated software
+# with AgentSeismo's practice, association without tools and with curated tools and practice.
+#
+#   pixi run -e rca python -m repere_suites.agentseismo.run config/agentseismo/catalog_practice.yaml
+suite: agentseismo
+category: earthquake_catalog_building
+experiment_id: agentseismo-catalog-practice-v0.1
+
+models:
+  - qwen3.5-4b
+  - qwen3.5-9b
+  - qwen3.5-27b
+  - qwen3.6-27b
+  - gemma4-e4b
+  - gemma4-12b
+  - gemma4-31b
+  - olmo3-7b
+  - olmo3.1-32b
+
+tasks:
+  # picking: software (curated / open / scratch) x practice (AgentSeismo / none)
+  phase_picking_tools_bare: {task: phase_picking, window_length_samples: 2000, condition: tools, practice: none}
+  phase_picking_open: {task: phase_picking, window_length_samples: 2000, condition: open, practice: none, epochs: 1}
+  phase_picking_open_guided: {task: phase_picking, window_length_samples: 2000, condition: open, practice: agentseismo, epochs: 1}
+  phase_picking_scratch: {task: phase_picking, window_length_samples: 2000, condition: scratch, practice: none, epochs: 1}
+  # association: practice without software, and curated software without practice
+  phase_association_guided: {task: phase_association, condition: no_tools, practice: agentseismo}
+  phase_association_tools_bare: {task: phase_association, condition: tools, practice: none}
+
+epochs: 3  # the three sandbox variants: 1 (about 2 min a question with 25 tool calls)
+max_samples: 8
+max_model_len: 65536  # context served; 25 tool calls overflow the default 32768 (olmo3.1-32b stays at its cap)
+generation:
+  temperature: 0.7
+  seed: null
+  max_tokens: 4096
+  max_tool_output: 4096  # bytes of each tool result shown to the model, as in the dv/v suite
