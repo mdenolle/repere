@@ -282,7 +282,17 @@ for both true and false candidates. If only published figures are available, thi
 comparison. Shifting labelled phase picks alone cannot validate an event
 verdict.
 
-For the first tool-assisted edit we propose daily velocity recovery.
+For velocity processing parameter selection we would include a simple
+processing rule. For each valid base response we would set the reference
+to fixed and the estimator to stretching, preserving all other choices.
+Invalid responses would retain zero credit. A separate prompt would
+recommend those choices without enforcing them. This comparison was
+motivated by exploratory development runs. We would freeze the rule and
+use fresh histories, including settings where a fixed reference or
+stretching performs poorly, to test whether editing helps the model
+adapt its choices to the observations.
+
+For the first tool-assisted 4B edit we propose daily velocity recovery.
 Before fitting, the original model must be able to read the arrays, run
 the pipeline and submit a series within budget on development histories.
 We would target a recurring processing error identified on those histories,
