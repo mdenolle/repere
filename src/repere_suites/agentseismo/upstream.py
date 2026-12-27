@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import subprocess
+import sys
 from functools import cache
 from pathlib import Path
 from types import ModuleType
@@ -82,3 +83,21 @@ def verifier_metadata_text(row: dict[str, Any]) -> str:
 def verifier_label(text: str) -> str | None:
     """AgentSeismo's parser: FALSE POSITIVE, TRUE SEISMIC EVENT, EARTHQUAKE / NON-EARTHQUAKE, or None."""
     return _module("labels").parse_predicted_label(text or "")
+
+
+def expert_label(row: dict[str, Any]) -> str:
+    """An event's canonical label, from AgentSeismo's own mapping of the dataset columns."""
+    lab = _module("labels").canonical_expert_label(row["expert_label"], row.get("expert_event_type"))
+    if lab is None:
+        raise ValueError(f"{row.get('event_uid')}: no complete expert label")
+    return lab
+
+
+@cache
+def verifier_metrics() -> ModuleType:
+    """AgentSeismo's metrics module. It imports its siblings, so it is loaded inside a package that
+    points at their folder (their own package's __init__ is not run)."""
+    pkg = ModuleType("agentseismo_upstream_verifier")
+    pkg.__path__ = [str(root() / "training" / "event_verifier" / "verifier")]
+    sys.modules[pkg.__name__] = pkg
+    return importlib.import_module(f"{pkg.__name__}.metrics")

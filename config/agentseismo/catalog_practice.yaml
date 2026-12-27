@@ -37,7 +37,9 @@ tasks:
 
 epochs: 3  # the three sandbox variants: 1 (about 2 min a question with 25 tool calls)
 max_samples: 8
+max_model_len: 65536  # context served; 25 tool calls overflow the default 32768 (olmo3.1-32b stays at its cap)
 generation:
   temperature: 0.7
   seed: null
   max_tokens: 4096
+  max_tool_output: 4096  # bytes of each tool result shown to the model, as in the dv/v suite

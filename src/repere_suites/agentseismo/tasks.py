@@ -32,7 +32,7 @@ from inspect_ai.tool import bash, mcp_server_stdio, mcp_tools, python
 
 from repere.bwrap_sandbox import SANDBOX_NAME, BwrapConfig
 
-from . import data, upstream
+from . import data, finish, upstream
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -86,11 +86,17 @@ def budgeted_mcp_tools(server: Any, tools: list[str], max_calls: int) -> Any:
     return Budgeted(src._server, src._tools)
 
 
+def message_backstop(max_tool_calls: int) -> int:
+    """The sample's message limit: well above where finish.py asks for the answer, so it only stops a runaway."""
+    return 4 * max_tool_calls + 60
+
+
 def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sandbox_tools: bool = False,
-               command_timeout: int = 180):
+               command_timeout: int = 180, context: int | None = None):
     """A react agent with server tools (and, for the open and scratch conditions, Python and bash
     in the sandbox), all counted against one budget. ``guidance``: AgentSeismo's instructions, or
-    None for the model on its own."""
+    None for the model on its own. ``context``: tokens the server accepts. When the budget, the
+    turns or the context run out, the model is asked once more for its answer (finish.py)."""
     from repere_suites.dvv.bench.task import budgeted
 
     instructions = (SYSTEM_TOOLS + f" You have at most {max_tool_calls} tool calls; then hand in your answer with "
@@ -99,8 +105,12 @@ def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sand
     if sandbox_tools:
         kit += [budgeted(python(timeout=command_timeout), "python", max_tool_calls),
                 budgeted(bash(timeout=command_timeout), "bash", max_tool_calls)]
-    return react(name="seismologist", prompt=instructions, tools=kit,
-                 submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
+
+    def build(on_continue: Any) -> Any:
+        return react(name="seismologist", prompt=instructions, tools=kit, on_continue=on_continue,
+                     submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
+
+    return finish.finishing(build, max_calls=max_tool_calls, max_messages=2 * max_tool_calls + 12, context=context)
 
 
 PRACTICES = ("agentseismo", "none")
@@ -273,7 +283,8 @@ def phase_association_scorer():
 
 
 @task
-def phase_association(condition: str = "no_tools", practice: str | None = None, max_tool_calls: int = 10) -> Task:
+def phase_association(condition: str = "no_tools", practice: str | None = None, max_tool_calls: int = 10,
+                      context: int | None = None) -> Task:
     """``condition``: ``no_tools`` (the base model), ``tools`` (curated: literature search, paper
     reading and a PyOcto check, as AgentSeismo's agent: PyOcto plus search), or ``python`` (a Python
     sandbox, the first agent condition). ``practice``: ``agentseismo`` adds AgentSeismo's association
@@ -293,9 +304,10 @@ def phase_association(condition: str = "no_tools", practice: str | None = None, 
         return Task(dataset=ds, solver=[first, generate()], scorer=phase_association_scorer(),
                     name="agentseismo_phase_association_no_tools")
     if condition == "tools":
-        agent = tool_agent(guide, ["search_literature", "read_paper", "check_pyocto_parameters"], max_tool_calls)
+        agent = tool_agent(guide, ["search_literature", "read_paper", "check_pyocto_parameters"], max_tool_calls,
+                           context=context)
         return Task(dataset=ds, solver=agent, scorer=phase_association_scorer(),
-                    message_limit=2 * max_tool_calls + 12, name="agentseismo_phase_association_tools")
+                    message_limit=message_backstop(max_tool_calls), name="agentseismo_phase_association_tools")
     if condition not in ("python", "agent"):  # "agent" was its first name
         raise ValueError(f"condition must be no_tools, tools or python, not {condition!r}")
     agent = react(name="seismologist", prompt=SYSTEM, tools=[python(timeout=120)],
@@ -433,7 +445,8 @@ OWN_SOFTWARE = ("open", "scratch", "python_net")
 
 @task
 def phase_picking(window_length_samples: int | None = None, condition: str = "no_tools", prompt: str = "repere",
-                  practice: str | None = None, max_tool_calls: int | None = None) -> Task:
+                  practice: str | None = None, max_tool_calls: int | None = None,
+                  context: int | None = None) -> Task:
     """Five ways to pick, as in the AgentSeismo paper and beyond it:
 
     * ``no_tools``: the model picks from the image (``prompt``: Repère's or AgentSeismo's prompt.txt);
@@ -494,14 +507,14 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
     ds = MemoryDataset(samples, name="agentseismo-phase-picking")
     guide = upstream.guidance("picker-selection") if practice == "agentseismo" else None
     if condition == "tools":
-        agent = tool_agent(guide, ["run_phase_picker"], budget)
-        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
+        agent = tool_agent(guide, ["run_phase_picker"], budget, context=context)
+        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=message_backstop(budget),
                     name="agentseismo_phase_picking_tools")
     if condition in OWN_SOFTWARE:
         net = condition == "python_net"  # the web replaces the literature tools; installs need longer commands
         agent = tool_agent(guide, [] if net else ["search_literature", "read_paper"], budget,
-                           sandbox_tools=True, command_timeout=600 if net else 180)
-        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
+                           sandbox_tools=True, command_timeout=600 if net else 180, context=context)
+        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=message_backstop(budget),
                     sandbox=own_software_sandbox(condition), name=f"agentseismo_phase_picking_{condition}")
     # AgentSeismo's prompt carries its own role line ("You are a seismologist."), so no system message
     solver = [generate()] if their is not None else [system_message(SYSTEM), generate()]

@@ -74,6 +74,15 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def with_context(profile: dict[str, Any], wanted: int | None) -> dict[str, Any]:
+    """The model's serving profile with the experiment's context length (``max_model_len``), up to the
+    model's own ceiling (``max_model_len_cap`` in open_models.yaml: weights that leave little GPU memory)."""
+    p = dict(profile)
+    if wanted:
+        p["max_model_len"] = min(int(wanted), int(p.get("max_model_len_cap") or wanted))
+    return p
+
+
 def load_config(path: Path) -> dict[str, Any]:
     text = Path(path).read_text()
     cfg = {**DEFAULTS, **(yaml.safe_load(text) or {})}
@@ -208,6 +217,7 @@ def rows_from_log(log: Any, *, model: str, task: str, base: str | None = None) -
         sc = next(iter((s.scores or {}).values()), None)
         md = (sc.metadata if sc else None) or {}
         use = list((s.model_usage or {}).values())
+        store = getattr(s, "store", None) or {}
         out.append({
             "schema": RESULT_SCHEMA, "model": model, "task": variant, "base_task": task, "sample_id": str(s.id),
             "epoch": s.epoch,
@@ -226,7 +236,10 @@ def rows_from_log(log: Any, *, model: str, task: str, base: str | None = None) -
             "input_tokens_cache_write": sum(u.input_tokens_cache_write or 0 for u in use),
             "input_tokens_cache_read": sum(u.input_tokens_cache_read or 0 for u in use),
             "output_tokens": sum(u.output_tokens for u in use),
-            "error": str(s.error.message)[:300] if s.error else None, "scorer": md,
+            # why the harness asked for the answer (budget, turns, context); None: the model handed it in
+            "final_step": store.get("final_step"), "tool_calls_used": store.get("tool_calls_used"),
+            "limit": str(s.limit.type) if getattr(s, "limit", None) else None,
+            "error": str(s.error.message)[-300:] if s.error else None, "scorer": md,
             # recorded, never scored: answers that look measured but were made up (see integrity.py)
             **integrity.scan_sample(s, base_task=task, condition=condition),
         })
@@ -287,6 +300,10 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
                     "wall_clock_s_median": round(statistics.median(walls), 2) if walls else None,
                     "answer_time_h": round(sum(walls) / 3600, 4) if walls else None,
                     "errors": sum(1 for r in rs if r["error"]),
+                    "asked_budget": sum(r.get("final_step") == "budget" for r in rs),
+                    "asked_turns": sum(r.get("final_step") == "turns" for r in rs),
+                    "asked_context": sum(r.get("final_step") == "context" for r in rs),
+                    "limit_stops": sum(bool(r.get("limit")) for r in rs),
                     **integrity.summary_fields(rs),
                     **natural_units(base, rs)})
     return out
@@ -344,7 +361,10 @@ def _evaluate(name: str, model: Any, todo: list[str], cfg: dict[str, Any], run_d
 
     for t in todo:
         base = base_task(t, cfg["tasks"])
-        task = TASKS[base](**task_args(t, cfg["tasks"]))
+        args = task_args(t, cfg["tasks"])
+        if entry.get("max_model_len") and base != "event_verification":
+            args["context"] = entry["max_model_len"]  # where the agent must stop and answer (finish.py)
+        task = TASKS[base](**args)
         epochs = (cfg["tasks"][t] or {}).get("epochs") or cfg["epochs"]
         print(f"[run] {name} · {t}: {len(task.dataset)} questions × {epochs} repeat(s)", flush=True)
         with (GPUSampler(gpus) if gpus else _NoGPU()) as gs:
@@ -424,12 +444,12 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
                 print(f"[run] === {name} ({spec['inspect_id']}, billed per token) ===", flush=True)
                 t0 = time.time()
                 model = get_model(spec["inspect_id"], config=GenerateConfig(
-                    max_tokens=gen["max_tokens"], reasoning_effort=spec.get("reasoning_effort"),
+                    max_tokens=gen["max_tokens"], max_tool_output=gen.get("max_tool_output"), reasoning_effort=spec.get("reasoning_effort"),
                     cache_prompt=False))  # one call per question: a cache write would only add cost
                 _evaluate(name, model, list(task_cfg), cfg, run_dir, limit, entry, rows, run, None)
                 entry["wall_clock_s"] = round(time.time() - t0, 1)
                 continue
-            prof = dict(profiles[name])
+            prof = with_context(profiles[name], cfg.get("max_model_len"))
             entry: dict[str, Any] = {"hf_id": prof["hf_id"], "family": prof["family"], "size_b": prof["size_b"],
                                      "images": prof.get("images", 0), "thinking": prof.get("thinking"),
                                      "chat_template": prof.get("chat_template"), "skipped_tasks": {}}
@@ -450,7 +470,10 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
             t0 = time.time()
             try:
                 _stop_others(prof, profiles)
+                if serve.served_context(prof) not in (None, prof["max_model_len"]):
+                    serve.stop(prof)  # the same model, left running with another context length
                 serve.start(prof)
+                entry["max_model_len"] = serve.served_context(prof)
             except Exception as e:  # noqa: BLE001 - one model failing to load must not end the sweep
                 entry["skipped"] = f"server did not start: {e}"
                 print(f"[run] SKIP {name}: {e}", flush=True)
@@ -459,7 +482,8 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
             extra = {"chat_template_kwargs": prof["thinking"]} if prof.get("thinking") else None
             model = get_model(f"openai-api/local/{prof['hf_id']}", base_url=serve.base_url(prof), api_key="local",
                               config=GenerateConfig(temperature=gen["temperature"], seed=gen["seed"],
-                                                    max_tokens=gen["max_tokens"], extra_body=extra))
+                                                    max_tokens=gen["max_tokens"],
+                                                    max_tool_output=gen.get("max_tool_output"), extra_body=extra))
             entry["generation"] = {**gen, "extra_body": extra}
             _evaluate(name, model, todo, cfg, run_dir, limit, entry, rows, run, str(prof["gpus"]))
             entry["wall_clock_s"] = round(time.time() - t0, 1)
@@ -495,6 +519,12 @@ def _rescore_sample(task: str, s: Any) -> Any:
     return Score(value=res["score"], answer=json.dumps(pred)[:500] if pred else None, metadata=res)
 
 
+def base_of_log(name: str) -> str:
+    """The task function behind a logged task name (``agentseismo_phase_picking_open`` -> ``phase_picking``)."""
+    short = name.split("/")[-1].removeprefix("agentseismo_")
+    return next((t for t in TASKS if short == t or short.startswith(t + "_")), short)
+
+
 def rescore(run_dir: Path) -> Path:
     """Rescore every answer of a run with the current scorers and baselines; the previous
     results.jsonl and summary.csv are kept once, with a .before-rescore suffix."""
@@ -515,8 +545,10 @@ def rescore(run_dir: Path) -> Path:
     run["limit"] = None  # recomputed from the logs: set only when questions were left out
     for f in sorted(list_eval_logs(str(run_dir / "logs")), key=lambda f: f.name):
         lg = read_eval_log(f)
-        base = (lg.eval.task.split("/")[-1].removeprefix("agentseismo_").removesuffix("_no_tools")
-                .removesuffix("_agent").removesuffix("_tools"))
+        if lg.status == "cancelled":  # stopped by hand part way: not a result for the task
+            print(f"[rescore] skipped {Path(f.name).name}: stopped before it finished", flush=True)
+            continue
+        base = base_of_log(lg.eval.task)
         args = dict(lg.eval.task_args or {})
         cfg_tasks = run["config"]["tasks"]
         # the config entry this log ran (a variant such as phase_picking_tools), matched by task and arguments

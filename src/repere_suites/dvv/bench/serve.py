@@ -112,6 +112,15 @@ def served_models(p: dict[str, Any]) -> list[str]:
         return []
 
 
+def served_context(p: dict[str, Any]) -> int | None:
+    """Context length (tokens) of the model being served, as vLLM reports it; None when it is not up."""
+    try:
+        with urllib.request.urlopen(base_url(p) + "/models", timeout=5) as r:
+            return next((m.get("max_model_len") for m in json.load(r)["data"] if m["id"] == p["hf_id"]), None)
+    except OSError:
+        return None
+
+
 def wait_ready(p: dict[str, Any], timeout_s: int = 1800) -> None:
     t0 = time.time()
     while time.time() - t0 < timeout_s:
