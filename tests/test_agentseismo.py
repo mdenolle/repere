@@ -4,6 +4,7 @@ and each task runs end to end through Inspect with a scripted model (no GPU)."""
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -244,3 +245,155 @@ def test_integrity_flags_answers_no_tool_produced():
                                                        arguments={"command": "python -c 'sbd.PNW()'"})]),
               msg("tool", "5300", tid="b")]
     assert scan('{"p_sample": 5300}', lookup, "python_net") == "answer_lookup"
+
+
+# ---------------------------------------------------------------------------
+# every tool-using agent gets to hand in an answer (finish.py)
+# ---------------------------------------------------------------------------
+def _run_finishing(outputs, *, max_calls=2, context=None):
+    from inspect_ai import Task
+    from inspect_ai import eval as inspect_eval
+    from inspect_ai.agent import AgentSubmit, react
+    from inspect_ai.dataset import Sample
+    from inspect_ai.model import get_model
+    from inspect_ai.tool import tool
+
+    from repere_suites.agentseismo import finish
+    from repere_suites.dvv.bench.task import budgeted
+
+    @tool
+    def look():
+        async def execute() -> str:
+            """Look at the record."""
+            return "sample 310"
+        return execute
+
+    def build(on_continue):
+        return react(tools=[budgeted(look(), "look", max_calls)], on_continue=on_continue,
+                     submit=AgentSubmit(name="submit", description="Hand in."))
+
+    agent = finish.finishing(build, max_calls=max_calls, max_messages=2 * max_calls + 12, context=context)
+    model = get_model("mockllm/model", custom_outputs=outputs)
+    (log,) = inspect_eval(Task(dataset=[Sample(input="Pick P.")], solver=agent, message_limit=80), model=model,
+                          display="none", log_format="json", log_dir=os.environ["FINISH_LOG_DIR"])
+    assert log.status == "success", log.error
+    return log.samples[0]
+
+
+def _look(tokens=100):
+    from inspect_ai.model import ModelOutput, ModelUsage
+    out = ModelOutput.for_tool_call("mockllm/model", "look", {})
+    out.usage = ModelUsage(input_tokens=tokens, output_tokens=0, total_tokens=tokens)
+    return out
+
+
+def _answer(text='{"p_sample": 310}'):
+    from inspect_ai.model import ModelOutput
+    return ModelOutput.from_content("mockllm/model", text)
+
+
+@pytest.fixture
+def finish_logs(tmp_path, monkeypatch):
+    monkeypatch.setenv("FINISH_LOG_DIR", str(tmp_path))
+
+
+def test_agent_is_asked_for_its_answer_when_the_budget_is_used(finish_logs):
+    s = _run_finishing([_look(), _look(), _answer()])
+    assert s.output.completion == '{"p_sample": 310}' and s.store["final_step"] == "budget"
+    assert s.store["tool_calls_used"] == 2 and s.limit is None
+
+
+def test_agent_is_asked_for_its_answer_before_the_context_is_full(finish_logs):
+    s = _run_finishing([_look(60_000), _answer()], max_calls=25, context=65_536)
+    assert s.output.completion == '{"p_sample": 310}' and s.store["final_step"] == "context"
+
+
+def test_agent_that_submits_is_left_alone(finish_logs):
+    from inspect_ai.model import ModelOutput
+    s = _run_finishing([_look(), ModelOutput.for_tool_call("mockllm/model", "submit", {"answer": '{"p_sample": 5}'})])
+    assert s.output.completion.endswith('{"p_sample": 5}') and "final_step" not in s.store
+
+
+def test_a_refused_conversation_is_shortened_and_the_transcript_kept(finish_logs, monkeypatch):
+    from inspect_ai.model import ChatMessageTool, Model
+
+    real, sent = Model.generate, []
+
+    async def generate(self, input, *a, **k):
+        sent.append(input)
+        if len(sent) == 2 or len(sent) == 3:  # the agent's second turn, then the first final request
+            raise RuntimeError("Error code: 400 - This model's maximum context length is 32768 tokens.")
+        return await real(self, input, *a, **k)
+
+    monkeypatch.setattr(Model, "generate", generate)
+    s = _run_finishing([_look(), _answer()], max_calls=25)
+    assert s.output.completion == '{"p_sample": 310}' and s.store["final_step"] == "context"
+    assert [m.text for m in s.messages if isinstance(m, ChatMessageTool)] == ["sample 310"]
+
+
+def test_context_length_is_raised_up_to_the_models_cap():
+    from repere_suites.agentseismo.run import with_context
+    from repere_suites.dvv.bench import serve
+
+    p = serve.load_profiles()
+    assert with_context(p["qwen3.5-27b"], 65536)["max_model_len"] == 65536
+    assert with_context(p["olmo3.1-32b"], 65536)["max_model_len"] == 24576
+    assert with_context(p["qwen3.5-27b"], None)["max_model_len"] == 32768
+
+
+def test_logged_task_names_lead_back_to_their_task():
+    from repere_suites.agentseismo.run import base_of_log
+
+    for c in ("", "_tools", "_open", "_scratch", "_python_net"):
+        assert base_of_log(f"agentseismo_phase_picking{c}") == "phase_picking"
+    assert base_of_log("agentseismo_phase_association_no_tools") == "phase_association"
+    assert base_of_log("agentseismo_event_verification") == "event_verification"
+
+
+def test_lookup_flag_needs_a_dataset_not_just_the_import():
+    from repere_suites.agentseismo.integrity import _LOOKUP
+
+    assert not _LOOKUP.search("import seisbench.data as sbd\nimport seisbench.models as sbm")
+    assert not _LOOKUP.search("from seisbench.data import WaveformDataset")
+    for code in ("sbd.PNW()", "from seisbench.data import PNW", "import seisbench.data.pnw as pnw",
+                 "seisbench.data.list_datasets()", "https://earthquake.usgs.gov/fdsnws/event/1/query"):
+        assert _LOOKUP.search(code), code
+
+
+def test_card_metrics_for_picks_and_settings():
+    from repere_suites.agentseismo.paper_metrics import association, picking
+
+    rows = [{"epoch": 1, "scorer": {"p_error_s": 0.1, "s_error_s": -0.3}}, {"epoch": 1, "scorer": {"p_error_s": None}}]
+    got = picking(rows)
+    assert got["p_mae_ms"] == pytest.approx(100) and got["p_missing"] == 0.5 and got["s_mae_ms"] == pytest.approx(300)
+    rows = [{"sample_id": "a", "scorer": {"per_key": {"n_picks": True, "n_p_picks": False}}}, {"sample_id": "b", "scorer": {}}]
+    got = association(rows, {"a": ["n_picks", "n_p_picks"], "b": ["n_picks"]})
+    assert got["exact_match"] == pytest.approx(1 / 3) and got["exact_match_n_picks"] == 0.5
+
+
+def test_an_answer_without_its_json_gets_one_reminder(finish_logs):
+    s = _run_finishing([_look(), _look(), _answer("P at sample 310."), _answer()])
+    assert s.output.completion == '{"p_sample": 310}' and s.store["final_step_reminded"] is True
+    s = _run_finishing([_look(), _look(), _answer("no idea"), _answer("still none"), _answer()])
+    assert s.output.completion == "still none"  # asked once, not until it answers
+
+
+def test_network_sandbox_shares_nothing_writable_and_blocks_every_seisbench_host(monkeypatch, tmp_path):
+    from repere.netproxy import host_blocked
+
+    monkeypatch.setattr(tasks.data, "seisbench_cache", lambda: tmp_path)
+    cfg = tasks.own_software_sandbox("python_net")[1]
+    assert dict(cfg.env)["PIP_CACHE_DIR"].startswith("/work/")
+    assert not hasattr(cfg, "shared_rw")
+    for host in ("hifis-storage.desy.de", "seisbench.gfz.de", "huggingface.co"):
+        assert host_blocked(host, cfg.blocked_hosts), host
+    for host in ("hifis-storage.desy.de", "service.iris.edu", "oceanrep.geomar.de", "www.uw.edu"):
+        assert not host_blocked(host, cfg.allowed_hosts), host
+    assert host_blocked("files.pythonhosted.org", cfg.allowed_hosts)
+
+
+def test_local_wheels_get_a_build_number_once(tmp_path):
+    (tmp_path / "six-1.17.0-py2.py3-none-any.whl").touch()
+    data.prefer_local(tmp_path)
+    data.prefer_local(tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == ["six-1.17.0-1-py2.py3-none-any.whl"]

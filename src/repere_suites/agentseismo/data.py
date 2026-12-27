@@ -140,12 +140,41 @@ def pnw_records() -> Path:
     return out
 
 
-def sandbox_pip_cache() -> Path:
-    """pip's download cache, shared by the python_net sandboxes (writable) so that each question does
-    not download the same wheels again. It holds packages only."""
-    out = _cache_dir() / "pip-sandbox"
-    out.mkdir(parents=True, exist_ok=True)
+def literature_cache() -> Path:
+    """What the literature tools have fetched (one SQLite file, written by the tool server only), so that
+    a paper or search is requested once from its server, not once per question, model and run."""
+    out = _cache_dir() / "literature.sqlite"
+    out.parent.mkdir(parents=True, exist_ok=True)
     return out
+
+
+def wheelhouse() -> Path | None:
+    """Local copies of the packages agents install most, mounted read-only, so that each question does not
+    download them again. Never written by a sandbox; None when not built (``python -m
+    repere_suites.agentseismo.data --wheels``)."""
+    out = _cache_dir() / "wheels"
+    return out if out.is_dir() and any(out.glob("*.whl")) else None
+
+
+def build_wheelhouse(python: str, packages: tuple[str, ...] = ("seisbench", "obspy", "torch")) -> Path:
+    """Download the packages and what they need, for the sandbox's Python."""
+    import subprocess
+
+    out = _cache_dir() / "wheels"
+    out.mkdir(parents=True, exist_ok=True)
+    subprocess.run([python, "-m", "pip", "download", "-q", "--only-binary", ":all:", "-d", str(out),
+                    "--extra-index-url", "https://download.pytorch.org/whl/cpu", *packages], check=True)
+    prefer_local(out)
+    return out
+
+
+def prefer_local(folder: Path) -> None:
+    """Give each wheel a build number: of two equal versions pip takes the higher build, and without one
+    it takes the package index's copy and downloads it."""
+    for w in folder.glob("*.whl"):
+        parts = w.name.split("-")
+        if len(parts) == 5:  # name, version, python, abi, platform: no build number yet
+            w.rename(w.with_name("-".join([*parts[:2], "1", *parts[2:]])))
 
 
 def seisbench_cache() -> Path:
@@ -154,3 +183,13 @@ def seisbench_cache() -> Path:
     if not (out / "models").is_dir():
         raise FileNotFoundError(f"{out}: copy ~/.seisbench there (cp -r ~/.seisbench/. {out}/)")
     return out
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--wheels"]:
+        env = Path(__file__).resolve().parents[3] / ".pixi" / "envs" / "agent-scratch"
+        print(build_wheelhouse(str(env / "bin" / "python")))
+    else:
+        raise SystemExit("usage: python -m repere_suites.agentseismo.data --wheels")

@@ -73,7 +73,8 @@ class BwrapConfig(BaseModel, frozen=True):
     # (a Unix socket per sample; the sandbox still has no route out of its own), minus blocked_hosts.
     network: str = "none"
     blocked_hosts: tuple[str, ...] = ()
-    shared_rw: tuple[tuple[str, str], ...] = ()  # (host folder, sandbox path) shared between samples, writable
+    allowed_hosts: tuple[str, ...] = ()      # when given, no other host can be reached
+    max_per_host: int | None = 100           # connections to one host per sample, to spare its servers
 
 
 def _bwrap() -> str:
@@ -117,7 +118,8 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
 
         from repere.netproxy import FilteringProxy, socket_dir
 
-        self.proxy = FilteringProxy(str(socket_dir() / f"{uuid.uuid4().hex[:12]}.sock"), self.config.blocked_hosts)
+        self.proxy = FilteringProxy(str(socket_dir() / f"{uuid.uuid4().hex[:12]}.sock"), self.config.blocked_hosts,
+                                    self.config.allowed_hosts, self.config.max_per_host)
         await self.proxy.start()
         self._logged = 0
 
@@ -176,8 +178,6 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
                 argv += ["--ro-bind", ro, ro]
         argv += ["--bind", str(self.host_dir), WORKDIR, "--tmpfs", "/tmp", "--proc", "/proc",
                  "--dev", "/dev", "--chdir", self._sandbox_cwd(cwd)]
-        for host, inside in c.shared_rw:
-            argv += ["--bind", host, inside]
         proxy = getattr(self, "proxy", None)
         net_env: dict[str, str] = {}
         if proxy is not None:

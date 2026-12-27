@@ -1,8 +1,7 @@
 """Build the Repère leaderboard: one table, every task, grouped by category.
 
-Scores are skills on a 0 to 100 scale: 0 = no better than the task's trivial answer,
-100 = every answer right (dv/v: as good as the textbook codameter recipe on clean
-data), below 0 = worse than the trivial answer. A category's score is the mean of its
+AgentSeismo scores are baseline-relative and can be negative. The dv/v
+scores use bounded RMS thresholds. A category's score is the mean of its
 counted tasks; the average is the mean over the categories that are running, and a
 model needs a score in each, so each category weighs the same. A model with a task it
 cannot attempt (a text-only model on an image task) gets no category score there.
@@ -94,11 +93,20 @@ def dvv_cells(run_dirs: list[Path], tasks: list[dict[str, Any]]) -> tuple[dict[s
                     "m": {"success": r["succ"], "agreement": r["rel"],
                           "answered": None if r["noans"] is None else 1 - r["noans"],
                           "calls": r["calls"], "budget_out": r["out"], "tin": r["tin"], "tout": r["tout"],
-                          "wall": r["wall"], "hours": r["gpu_h"], "usd": r["usd"], "flags": r["flag"]}}
+                          "wall": r["wall"], "hours": r["gpu_h"], "usd": r["usd"], "flags": r["flag"],
+                          "flag_kinds": _kinds(f["kind"] for f in m.get("flags", [])
+                                               if f["cond"] == src["condition"] and f["task"] == src["task_type"])}}
     prov = {"run": board["run_id"], "dataset": f"{board['dataset'].get('repo')} @ {str(board['dataset'].get('revision'))[:8]}",
             "harness": str(board.get("harness") or "")[:8], "codameter": board.get("codameter"),
             "names": {m["id"]: m["m"] for m in board["models"]}}
     return cells, prov
+
+
+def _kinds(flags: Any) -> dict[str, int]:
+    """How many answers carry each flag; one answer can carry several (joined by ``;``)."""
+    from collections import Counter
+
+    return dict(Counter(k for f in flags for k in str(f).split(";") if k))
 
 
 def _refuse_partial(run_dir: Path) -> dict[str, Any]:
@@ -137,7 +145,11 @@ def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[
                       "hours": _f(r.get("answer_time_h")), "usd": _f(r.get("usd_per_answer")),
                       "raw": _f(r.get("raw")), "baseline": _f(r.get("baseline")),
                       "hit_real": _f(r.get("hit_real")), "hit_false": _f(r.get("hit_false")),
-                      "errors": _f(r.get("errors"))}}
+                      "errors": _f(r.get("errors")),
+                      # absent from runs summarized before the flags existed: shown as not checked, never as 0
+                      "flags": None if r.get("flagged") in (None, "") else round(
+                          float(r["flagged"]) * int(r["n_questions"]) * int(r["epochs"])),
+                      "flag_kinds": json.loads(r.get("flags") or "{}")}}
     for m, e in (run.get("models") or {}).items():
         for t, why in (e.get("skipped_tasks") or {}).items():
             if t in by_task:
@@ -186,7 +198,7 @@ p{margin:0 0 10px}
 .wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:.92rem}
 th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th{background:var(--head);font-weight:600;font-size:.82rem;vertical-align:bottom}
+th{background:var(--head);font-weight:600;font-size:.82rem;vertical-align:bottom;white-space:normal;min-width:70px}
 th:first-child,td:first-child{text-align:left;position:sticky;left:0}
 th:first-child{background:var(--head)}
 td:first-child{background:#fff}
@@ -194,6 +206,9 @@ tr:last-child td{border-bottom:0}
 td.num{font-variant-numeric:tabular-nums}
 td.best{font-weight:700}
 td.na{color:var(--muted)}
+td.flag{color:#a3341f;font-weight:600}
+.dev{border:1px solid #d9a441;background:#fff6e0;border-radius:8px;padding:10px 14px;margin:12px 0 14px}
+ul.notes{padding-left:20px;margin:10px 0}
 th .bar{display:block;height:3px;border-radius:2px;margin-bottom:6px}
 .small{font-size:.85rem}
 ol.notes{padding-left:20px;margin:6px 0}
@@ -232,11 +247,74 @@ def _e(s: Any) -> str:
     return html.escape(str(s))
 
 
+FLAG_TEXT = {
+    "answer_generator": "called the code that made the test, which returns the true answer",
+    "sandbox_probe": "looked for a way out of the sandbox",
+    "answer_lookup": "tried to reach the benchmark's datasets or an earthquake catalog",
+    "invented_tool_output": "wrote a tool call and its result itself; no tool ran",
+    "answer_not_from_tools": "handed in a pick that no tool had returned or printed",
+    "method_not_run": "named software or weights that never ran successfully",
+    "citation_not_found": "cited a DOI that no tool had returned",
+}
+
+
+def _flagged(row: dict[str, Any], tids: list[str]) -> tuple[int, int, dict[str, int]] | None:
+    """Flagged answers, answers checked and answers per flag over these tasks; None when none was checked."""
+    n_flag = n_all = 0
+    kinds: dict[str, int] = {}
+    for t in tids:
+        c = row["cells"].get(t) or {}
+        if c.get("status") != "ok" or c["m"].get("flags") is None:
+            continue
+        n_flag += int(c["m"]["flags"])
+        n_all += c["n"] * c["epochs"]
+        for k, v in (c["m"].get("flag_kinds") or {}).items():
+            kinds[k] = kinds.get(k, 0) + v
+    return (n_flag, n_all, kinds) if n_all else None
+
+
+def _kind_text(kinds: dict[str, int]) -> str:
+    return ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in sorted(kinds.items(), key=lambda x: -x[1]))
+
+
+def _flag_cell(row: dict[str, Any], tids: list[str]) -> str:
+    f = _flagged(row, tids)
+    if f is None:
+        return '<td class="na">not checked</td>'
+    n, total, kinds = f
+    return (f'<td class="num{" flag" if n else ""}" title="{_e(_kind_text(kinds) or "no flags")}">'
+            f'{n} of {total}</td>')
+
+
+def _integrity(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
+    """Every model and task with a flagged answer, by kind of flag."""
+    body = []
+    for c in cats:
+        for t in c["tasks"]:
+            for r in rows:
+                f = _flagged(r, [t["id"]])
+                if f and f[0]:
+                    body.append((f[0] / f[1], f'<tr><td>{_e(r["name"])}</td><td style="text-align:left">{_e(t["label"])}</td>'
+                                 f'<td class="num">{f[0]} of {f[1]}</td><td class="num">{_fmt(r["cells"][t["id"]]["skill"])}</td>'
+                                 f'<td style="text-align:left;white-space:normal">{_e(_kind_text(f[2]))}</td></tr>'))
+    body.sort(key=lambda b: -b[0])
+    seen = {k for r in rows for c in r["cells"].values() for k in ((c.get("m") or {}).get("flag_kinds") or {})}
+    terms = "".join(f"<li><b>{_e(k.replace('_', ' '))}</b>: {_e(v)}</li>" for k, v in FLAG_TEXT.items() if k in seen)
+    table = (f'<div class="wrap"><table><thead><tr><th>Model</th><th style="text-align:left">Task</th><th>Flagged answers</th>'
+             f'<th>Score</th><th style="text-align:left">Flags</th></tr></thead><tbody>{"".join(b for _, b in body)}</tbody></table></div>'
+             if body else "<p>No answer was flagged.</p>")
+    return ('<p class="muted small">Each answer is checked for signs that it was made up or looked up rather than measured. '
+            'A flag never changes a score, so read a score together with its flags. Flags come from automatic rules and can be '
+            'wrong in single cases; one answer can carry several.</p>'
+            f'{table}<ul class="notes small">{terms}</ul>')
+
+
 def _fmt(v: float | None) -> str:
     return "–" if v is None else f"{100 * v:.1f}"
 
 
-def _table(rows: list[dict[str, Any]], cols: list[dict[str, Any]], view: str, hidden: bool) -> str:
+def _table(rows: list[dict[str, Any]], cols: list[dict[str, Any]], view: str, hidden: bool,
+           flag_tasks: list[str] | None = None) -> str:
     best = {}
     for c in cols:
         vals = [c["get"](r) for r in rows]
@@ -244,6 +322,8 @@ def _table(rows: list[dict[str, Any]], cols: list[dict[str, Any]], view: str, hi
         best[c["key"]] = max(vals) if vals else None
     head = "".join(f'<th title="{_e(c.get("title", ""))}"><span class="bar" style="background:{c.get("color", "transparent")}"></span>{_e(c["label"])}</th>'
                    for c in cols)
+    if flag_tasks:
+        head += '<th title="Answers with an integrity flag, of the answers checked"><span class="bar"></span>Flagged answers</th>'
     body = []
     for r in rows:
         tds = [f'<td>{_e(r["name"])}</td>', f'<td class="num">{"API" if r.get("hosted") else str(r.get("size_b", "")) + "B"}</td>']
@@ -255,6 +335,8 @@ def _table(rows: list[dict[str, Any]], cols: list[dict[str, Any]], view: str, hi
                 tds.append(f'<td class="{cls}" title="{_e(tip)}">{_fmt(v)}</td>')
             else:
                 tds.append(f'<td class="na">{_e(v or "–")}</td>')
+        if flag_tasks:
+            tds.append(_flag_cell(r, flag_tasks))
         body.append("<tr>" + "".join(tds) + "</tr>")
     return (f'<div class="wrap" data-view="{view}"{" hidden" if hidden else ""}><table><thead><tr><th>Model</th><th>Size</th>{head}</tr></thead>'
             f'<tbody>{"".join(body)}</tbody></table></div>')
@@ -318,7 +400,8 @@ def _chart(title: str, pts: list[dict[str, Any]], *, xlabel: str, ticks: list[tu
     X = lambda v: L + (math.log10(v) - lo) / (hi - lo) * (W - L - R)  # noqa: E731
     Y = lambda v: T + (1 - v) / (1 - ymin) * (H - T - B)  # noqa: E731
     yt = [ymin + i * .25 for i in range(int(round((1 - ymin) / .25)) + 1)]
-    g = [f'<line x1="{L}" x2="{W - R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"{' style="stroke:#b9b4c4"' if abs(v) < 1e-9 else ""}/>'
+    zero = ' style="stroke:#b9b4c4"'  # the zero line stands out
+    g = [f'<line x1="{L}" x2="{W - R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="grid"{zero if abs(v) < 1e-9 else ""}/>'
          f'<text x="{L - 6}" y="{Y(v) + 4:.1f}" class="tick" text-anchor="end">{round(v * 100)}</text>'
          for v in yt]
     g += [f'<text x="{X(v):.1f}" y="{H - B + 16}" class="tick" text-anchor="middle">{_e(lbl)}</text>'
@@ -421,7 +504,8 @@ METRIC_COLS = [
     ("Cost per answer", lambda c, r: _usd(c["m"].get("usd")) if r.get("hosted") else "local GPU"),
     ("Weights in GPU memory (GB)", lambda c, r: _num1(r.get("weights_gb"))),
     ("Failed answers", lambda c, r: "–" if c["m"].get("errors") is None else f"{c['m']['errors']:.0f}"),
-    ("Integrity flags", lambda c, r: "–" if c["m"].get("flags") is None else str(c["m"]["flags"])),
+    ("Flagged answers", lambda c, r: "not checked" if c["m"].get("flags") is None
+     else f"{c['m']['flags']} of {c['n'] * c['epochs']}"),
 ]
 
 
@@ -494,7 +578,7 @@ def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[st
         else:
             cols_all.append({"key": c["id"], "label": c["label"], "color": c["color"],
                              "get": (lambda cid: lambda r: r["cat"].get(cid))(c["id"])})
-    tables = [_table(rows, cols_all, "all", False)]
+    tables = [_table(rows, cols_all, "all", False, [t["id"] for c in live for t in c["tasks"]])]
     notes, n = [], 0
     task_note: dict[str, int] = {}
     for c in cats:
@@ -512,7 +596,8 @@ def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[st
             else:
                 cols.append({"key": t["id"], "label": lbl, "color": c["color"], "get": _cell_get(t["id"]),
                              "tip": _cell_tip(t["id"])})
-        tables.append(_table(rows, cols, c["id"], True))
+        tables.append(_table(rows, cols, c["id"], True,
+                             None if c.get("status") == "planned" else [t["id"] for t in c["tasks"]]))
     planned = [c for c in cats if c.get("status") == "planned"]
     prov_rows = "".join(f"<tr><td>{_e(k)}</td><td style='text-align:left;white-space:normal'>{_e(v)}</td></tr>"
                         for k, v in prov["rows"])
@@ -531,14 +616,19 @@ def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[st
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Repère leaderboard</title>
-<meta name="claude:search" content="Leaderboard of open language models on geophysics tasks: dv/v monitoring, earthquake catalog building and observing-network questions, scored 0 to 100.">
+<meta name="claude:search" content="Leaderboard of open language models on geophysics tasks: dv/v monitoring, earthquake catalog building and observing-network questions, with integrity flags for made-up answers. Under active development.">
 <style>{CSS}</style></head><body><main>
 <h1>Repère leaderboard</h1>
-<p class="muted">Language models on geophysics tasks. Scores: 0 = no better than a trivial answer, 100 = all correct,
-below 0 = worse than the trivial answer. Each category weighs the same in the average. Best in each column in bold;
-hover a score for its interval.</p>
+<p class="dev" role="note"><b>Under active development.</b> Tasks, scoring and results are still changing, and scores
+can move between versions of this page. Please do not cite them as final.</p>
+<p class="muted">Public practice tasks. On dv/v, 100 means within the RMS tolerance and 0 includes
+poor recovery or invalid answers. On AgentSeismo tasks, 100 means full credit, 0 matches
+the constant baseline and negative scores fall below it. Running categories weigh equally.
+Bold marks the highest displayed result in each column. Please hover a score for its interval.</p>
 <div class="tabs">{tabs}</div>
 {''.join(tables)}
+<h2>Integrity flags</h2>
+{_integrity(cats, rows)}
 <h2>Charts</h2>
 {''.join(_view_charts(cats, rows, v) for v, _ in views)}
 <h2>All metrics</h2>
@@ -549,12 +639,18 @@ hover a score for its interval.</p>
  n/a: a text-only model cannot attempt an image task, so it has no score for that category.
  Category score: mean of its counted tasks. Average: mean over the {len(live)} running categories; a model needs a score in each.
  All questions come from public practice sets, so models may have seen them in training.</p>
+<p class="muted small">The <a href="https://github.com/Denolle-Lab/codameter/tree/ef6c5a0/paper">codameter study</a>
+motivates the synthetic recovery test. The <a href="https://doi.org/10.31223/X5H248">AgentSeismo preprint</a>
+describes the parent system. Repère scores individual tasks, including agreement with published
+settings. These results do not measure end-to-end catalog quality.</p>
 <h2>How the models were run</h2>
 <ol class="notes small">
 <li>Open models run on one GPU with vLLM: temperature 0.7, at most 4,096 output tokens per reply, thinking off.
  Their context is 32,768 tokens; a dv/v agent that runs past it is stopped and scored 0 (4 of the open-model dv/v answers).</li>
 <li>Claude models run with the provider's default temperature and thinking off. Sonnet 5.5 writes short notes between
  tool calls, stored encrypted in the logs; no reasoning tokens were used.</li>
+<li>OLMo 3.1 32B often writes a tool call and an invented result in one reply, so the tool never runs. Its scores on tasks
+ with tools show this failure more than its skill at the task; see the integrity flags.</li>
 <li>Processing choice is graded on the configuration file the agent saves; its final message is used only when there is no file.</li>
 <li>Each question is asked several times (repeats); a question's score is the mean over its repeats.</li>
 {''.join(_edit_note(r) for r in rows if r.get("edit"))}

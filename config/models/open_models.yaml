@@ -15,6 +15,7 @@
 #                     so all sizes answer the same way (see docs/agent_benchmark_template.md)
 #   max_model_len     context length served (tokens); lower only where weights
 #                     leave little GPU memory, and recorded with every result
+#   max_model_len_cap the most an experiment's own max_model_len may raise it to
 #   images            images per prompt the server accepts (0 = text-only model)
 #   edit              weights changed for a task (docs/edited_models.md). Such a model is named
 #                     <model>-<task>, takes every serving setting from edit.base, and is built here
@@ -133,3 +134,4 @@ models:
     # 64.5 GB of weights on an 80 GB A100: less room for the attention cache.
     gpu_util: 0.95
     max_model_len: 24576
+    max_model_len_cap: 24576  # an experiment asking for more context gets this

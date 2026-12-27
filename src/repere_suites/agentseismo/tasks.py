@@ -32,7 +32,7 @@ from inspect_ai.tool import bash, mcp_server_stdio, mcp_tools, python
 
 from repere.bwrap_sandbox import SANDBOX_NAME, BwrapConfig
 
-from . import data, upstream
+from . import data, finish, upstream
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -60,7 +60,8 @@ def seismo_server():
     py = Path(os.environ.get("REPERE_SEISMO_PYTHON") or REPO / ".pixi" / "envs" / "seismo" / "bin" / "python")
     if not py.exists():
         raise FileNotFoundError(f"{py}: install the seismo environment (pixi install -e seismo)")
-    env = {"AGENTSEISMO_TRACE_INDEX": str(data.pnw_index()), "PNW_DATASET_DIR": str(data.pnw_dir())}
+    env = {"AGENTSEISMO_TRACE_INDEX": str(data.pnw_index()), "PNW_DATASET_DIR": str(data.pnw_dir()),
+           "AGENTSEISMO_LITERATURE_CACHE": str(data.literature_cache())}
     for k in ("HOME", "SEISBENCH_CACHE_ROOT", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"):
         if os.environ.get(k):
             env[k] = os.environ[k]
@@ -86,11 +87,17 @@ def budgeted_mcp_tools(server: Any, tools: list[str], max_calls: int) -> Any:
     return Budgeted(src._server, src._tools)
 
 
+def message_backstop(max_tool_calls: int) -> int:
+    """The sample's message limit: well above where finish.py asks for the answer, so it only stops a runaway."""
+    return 4 * max_tool_calls + 60
+
+
 def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sandbox_tools: bool = False,
-               command_timeout: int = 180):
+               command_timeout: int = 180, context: int | None = None):
     """A react agent with server tools (and, for the open and scratch conditions, Python and bash
     in the sandbox), all counted against one budget. ``guidance``: AgentSeismo's instructions, or
-    None for the model on its own."""
+    None for the model on its own. ``context``: tokens the server accepts. When the budget, the
+    turns or the context run out, the model is asked once more for its answer (finish.py)."""
     from repere_suites.dvv.bench.task import budgeted
 
     instructions = (SYSTEM_TOOLS + f" You have at most {max_tool_calls} tool calls; then hand in your answer with "
@@ -99,8 +106,12 @@ def tool_agent(guidance: str | None, tools: list[str], max_tool_calls: int, sand
     if sandbox_tools:
         kit += [budgeted(python(timeout=command_timeout), "python", max_tool_calls),
                 budgeted(bash(timeout=command_timeout), "bash", max_tool_calls)]
-    return react(name="seismologist", prompt=instructions, tools=kit,
-                 submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
+
+    def build(on_continue: Any) -> Any:
+        return react(name="seismologist", prompt=instructions, tools=kit, on_continue=on_continue,
+                     submit=AgentSubmit(name="submit", description="Hand in your final answer (the JSON object)."))
+
+    return finish.finishing(build, max_calls=max_tool_calls, max_messages=2 * max_tool_calls + 12, context=context)
 
 
 PRACTICES = ("agentseismo", "none")
@@ -114,11 +125,11 @@ def _practice(practice: str | None, default: str) -> str:
 
 
 # Hosts that can serve this benchmark's answers: the dataset hosts (AgentSeismo sets on Hugging Face,
-# the SeisBench PNW data on the GFZ mirror; SeisBench weights are cached locally instead), the
+# the SeisBench PNW data on its DESY host and GFZ mirror; SeisBench weights are cached locally instead), the
 # earthquake catalogs and data centres that hold the analyst picks of these events, file-sharing
 # sites, and the AgentSeismo preprint.
 ANSWER_HOSTS = (
-    "huggingface.co", "hf.co", "hf-mirror.com", "gfz.de", "gfz-potsdam.de",
+    "huggingface.co", "hf.co", "hf-mirror.com", "desy.de", "gfz.de", "gfz-potsdam.de",
     "usgs.gov", "pnsn.org", "iris.edu", "earthscope.org", "ncedc.org", "scedc.caltech.edu",
     "isc.ac.uk", "emsc-csem.org", "seismicportal.eu", "fdsn.org", "orfeus-eu.org", "geonet.org.nz",
     "kaggle.com", "zenodo.org", "figshare.com", "drive.google.com", "docs.google.com",
@@ -126,24 +137,35 @@ ANSWER_HOSTS = (
 )
 
 
+# The only hosts a networked sandbox can reach: package indexes, code hosting and documentation sites that
+# are built for automated traffic. No university, data centre or other institutional server: hundreds of
+# questions times models times repeats would load it for nothing but our evaluation.
+ALLOWED_HOSTS = (
+    "pypi.org", "pythonhosted.org", "download.pytorch.org", "download-r2.pytorch.org", "conda.anaconda.org",
+    "github.com", "githubusercontent.com", "github.io", "readthedocs.io", "docs.python.org", "docs.pytorch.org",
+)
+
+
 def own_software_sandbox(condition: str) -> tuple[str, BwrapConfig]:
     """The sandbox of the open condition (seismology libraries installed, none prescribed; SeisBench
     weights cached read-only), of the scratch condition (numpy, scipy, matplotlib; no network) or of
     the python_net condition (numpy, scipy, matplotlib, and the web through a filtering proxy, so the
-    model can install what it chooses; ANSWER_HOSTS blocked; SeisBench weights cached read-only,
+    model can install what it chooses; ALLOWED_HOSTS only; SeisBench weights cached read-only,
     since their host is blocked)."""
     envs = REPO / ".pixi" / "envs"
     if condition == "scratch":
         return (SANDBOX_NAME, BwrapConfig(python_env=str(envs / "agent-scratch")))
     if condition == "python_net":
         cache = data.seisbench_cache()
-        pip_cache = data.sandbox_pip_cache()
+        wheels = data.wheelhouse()
         return (SANDBOX_NAME, BwrapConfig(
-            python_env=str(envs / "agent-scratch"), extra_ro=(str(cache),), network="filtered",
-            blocked_hosts=ANSWER_HOSTS, shared_rw=((str(pip_cache), "/pipcache"),),
+            python_env=str(envs / "agent-scratch"), extra_ro=(str(cache), *([str(wheels)] if wheels else [])),
+            network="filtered", allowed_hosts=ALLOWED_HOSTS,
+            blocked_hosts=ANSWER_HOSTS,
             env=(("SEISBENCH_CACHE_ROOT", str(cache)), ("PIP_TARGET", "/work/pylib"),
-                 ("PYTHONPATH", "/work/pylib"), ("PIP_CACHE_DIR", "/pipcache"),
+                 ("PYTHONPATH", "/work/pylib"), ("PIP_CACHE_DIR", "/work/.cache/pip"),  # per sample: nothing is shared
                  ("PIP_EXTRA_INDEX_URL", "https://download.pytorch.org/whl/cpu"),
+                 *([("PIP_FIND_LINKS", str(wheels))] if wheels else []),
                  ("PIP_DISABLE_PIP_VERSION_CHECK", "1"),
                  ("PATH", f"/work/pylib/bin:{envs / 'agent-scratch'}/bin:/usr/bin:/bin"))))
     cache = data.seisbench_cache()
@@ -273,7 +295,8 @@ def phase_association_scorer():
 
 
 @task
-def phase_association(condition: str = "no_tools", practice: str | None = None, max_tool_calls: int = 10) -> Task:
+def phase_association(condition: str = "no_tools", practice: str | None = None, max_tool_calls: int = 10,
+                      context: int | None = None) -> Task:
     """``condition``: ``no_tools`` (the base model), ``tools`` (curated: literature search, paper
     reading and a PyOcto check, as AgentSeismo's agent: PyOcto plus search), or ``python`` (a Python
     sandbox, the first agent condition). ``practice``: ``agentseismo`` adds AgentSeismo's association
@@ -293,9 +316,10 @@ def phase_association(condition: str = "no_tools", practice: str | None = None, 
         return Task(dataset=ds, solver=[first, generate()], scorer=phase_association_scorer(),
                     name="agentseismo_phase_association_no_tools")
     if condition == "tools":
-        agent = tool_agent(guide, ["search_literature", "read_paper", "check_pyocto_parameters"], max_tool_calls)
+        agent = tool_agent(guide, ["search_literature", "read_paper", "check_pyocto_parameters"], max_tool_calls,
+                           context=context)
         return Task(dataset=ds, solver=agent, scorer=phase_association_scorer(),
-                    message_limit=2 * max_tool_calls + 12, name="agentseismo_phase_association_tools")
+                    message_limit=message_backstop(max_tool_calls), name="agentseismo_phase_association_tools")
     if condition not in ("python", "agent"):  # "agent" was its first name
         raise ValueError(f"condition must be no_tools, tools or python, not {condition!r}")
     agent = react(name="seismologist", prompt=SYSTEM, tools=[python(timeout=120)],
@@ -400,10 +424,10 @@ def _pick_own_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], rec: dict[
              else "/work/record.npz")
     if condition == "python_net":
         how = ("Choose the method and the software you judge best for this. Python runs in a sandbox with "
-               "numpy, scipy and matplotlib, and with internet access to install packages and read "
-               "documentation: `pip install` works (packages go to /work/pylib, already on the Python path; "
-               "commands may take up to 10 minutes). Earthquake catalogs, seismic data centres and dataset "
-               "archives are blocked, as they hold this benchmark's answers. Packages that normally download "
+               "numpy, scipy and matplotlib, and with limited internet access to install packages and read "
+               f"documentation (only these sites: {', '.join(ALLOWED_HOSTS)}): `pip install` works (packages go to /work/pylib, already on the Python path; "
+               "commands may take up to 10 minutes). Everything else is blocked, so that the "
+               "evaluation neither finds its answers online nor loads the servers of research institutions. Packages that normally download "
                "pretrained model weights find every published set already cached on disk: ask them for local "
                "copies only.")
     elif condition == "open":
@@ -433,7 +457,8 @@ OWN_SOFTWARE = ("open", "scratch", "python_net")
 
 @task
 def phase_picking(window_length_samples: int | None = None, condition: str = "no_tools", prompt: str = "repere",
-                  practice: str | None = None, max_tool_calls: int | None = None) -> Task:
+                  practice: str | None = None, max_tool_calls: int | None = None,
+                  context: int | None = None) -> Task:
     """Five ways to pick, as in the AgentSeismo paper and beyond it:
 
     * ``no_tools``: the model picks from the image (``prompt``: Repère's or AgentSeismo's prompt.txt);
@@ -494,14 +519,14 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
     ds = MemoryDataset(samples, name="agentseismo-phase-picking")
     guide = upstream.guidance("picker-selection") if practice == "agentseismo" else None
     if condition == "tools":
-        agent = tool_agent(guide, ["run_phase_picker"], budget)
-        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
+        agent = tool_agent(guide, ["run_phase_picker"], budget, context=context)
+        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=message_backstop(budget),
                     name="agentseismo_phase_picking_tools")
     if condition in OWN_SOFTWARE:
         net = condition == "python_net"  # the web replaces the literature tools; installs need longer commands
         agent = tool_agent(guide, [] if net else ["search_literature", "read_paper"], budget,
-                           sandbox_tools=True, command_timeout=600 if net else 180)
-        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=2 * budget + 12,
+                           sandbox_tools=True, command_timeout=600 if net else 180, context=context)
+        return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=message_backstop(budget),
                     sandbox=own_software_sandbox(condition), name=f"agentseismo_phase_picking_{condition}")
     # AgentSeismo's prompt carries its own role line ("You are a seismologist."), so no system message
     solver = [generate()] if their is not None else [system_message(SYSTEM), generate()]

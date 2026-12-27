@@ -71,6 +71,24 @@ categories:
     mode: Text, no tools
     does: PyOcto minimum pick counts and velocity model for a published study region.
     score: Share of the study's settings matched exactly, pooled over all regions; 0 = the same settings for every region, the most common ones.
+  - id: phase_picking_tools
+    label: Phase picking with a picker
+    suite: agentseismo
+    source:
+      task: phase_picking_tools
+    in_score: false
+    mode: Tools (SeisBench)
+    does: Choose SeisBench picker weights for the station and run the picker on the raw record; no image.
+    score: As phase picking from an image. Not counted in the category.
+  - id: phase_association_tools
+    label: Associator settings with search
+    suite: agentseismo
+    source:
+      task: phase_association_tools
+    in_score: false
+    mode: Tools (literature search, PyOcto)
+    does: As associator settings, with literature search, paper reading and a PyOcto check.
+    score: As associator settings. Not counted in the category.
 - id: geophysical_observing_networks
   label: Geophysical observing networks
   color: '#2f6fb2'

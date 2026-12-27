@@ -10,7 +10,12 @@ pytest.importorskip("inspect_ai", reason="needs the rca environment (pixi run -e
 pytest.importorskip("numpy", reason="needs the rca environment (pixi run -e rca ...); the default CI environment has no numpy")
 
 from repere_suites.agentseismo.run import raw_metric, skill, summarize  # noqa: E402
-from repere_suites.dashboard.build import _refuse_partial, assemble, display_name, load_registry  # noqa: E402
+from repere_suites.dashboard.build import (  # noqa: E402
+    _refuse_partial,
+    assemble,
+    display_name,
+    load_registry,
+)
 
 
 def test_display_names():
@@ -75,3 +80,24 @@ def test_partial_runs_are_refused(tmp_path):
         _refuse_partial(tmp_path)
     (tmp_path / "run.json").write_text(json.dumps({"limit": None}))
     assert _refuse_partial(tmp_path)["limit"] is None
+
+
+def test_page_says_it_is_in_development_and_reports_flags():
+    from repere_suites.dashboard.build import render
+
+    cats = load_registry()
+    flagged = {**_ok(0.9), "n": 10, "epochs": 3, "m": {"flags": 4, "flag_kinds": {"answer_not_from_tools": 4}}}
+    clean = {**_ok(0.5), "n": 10, "epochs": 3, "m": {"flags": 0, "flag_kinds": {}}}
+    old = {**_ok(0.5), "n": 10, "epochs": 3, "m": {"flags": None}}
+    rows = assemble(cats, {"a": {"phase_picking_tools": flagged}, "b": {"phase_picking": clean},
+                           "c": {"phase_picking": old}}, {}, {})
+    page = render(cats, rows, {"rows": [], "built": "now"}, None)
+    assert "Under active development" in page
+    assert ">4 of 30</td>" in page and "answer not from tools 4" in page and ">0 of 30</td>" in page
+    assert "not checked" in page  # a run from before the flags is not shown as clean
+
+
+def test_flag_kinds_count_answers_with_several_flags():
+    from repere_suites.dashboard.build import _kinds
+
+    assert _kinds(["a;b", "a", ""]) == {"a": 2, "b": 1}
