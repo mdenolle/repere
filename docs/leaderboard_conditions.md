@@ -48,6 +48,15 @@ A raw coding agent and a seismology-guided agent are different experimental cond
 
 Those improvements are the point of the skill, but they should not be hidden inside a single model score.
 
+## Models with edited weights
+
+A fine-tuned or directly edited model is a different model, not a different condition. It is named
+`<model>-<task>` (for example `qwen3.5-4b-rca-atlas`) and always listed next to the model it was made
+from. It runs with **tools allowed and no added instructions**: no skill, no expert guidance, no
+practice text. Its `agent_condition` stays `generic-coding-agent`, with no `skill_name`, so its row
+compares directly with the original's. The change it carries is in its weights, and a skill on top
+would hide which of the two did the work. See [`edited_models.md`](edited_models.md).
+
 ## Example result payload
 
 ```json

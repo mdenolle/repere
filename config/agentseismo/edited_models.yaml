@@ -1,0 +1,30 @@
+# Edited-weights models on the AgentSeismo tasks, each next to the model it was made from.
+#
+# Condition: no added instructions, tools allowed (docs/edited_models.md). So the questions are
+# Repère's plain ones and the curated tools come without AgentSeismo's practice; the runner skips,
+# for an edited model, any task that adds guidance. The first three tasks are the ones that count
+# on the dashboard, exactly as in catalog_pilot.yaml.
+#
+#   python -m repere_suites.edited_models build qwen3.5-4b-rca-atlas    # once
+#   pixi run -e rca python -m repere_suites.agentseismo.run config/agentseismo/edited_models.yaml
+suite: agentseismo
+category: earthquake_catalog_building
+experiment_id: agentseismo-edited-models-v0.1
+
+models:
+  - qwen3.5-4b            # the original, in the same run and harness
+  - qwen3.5-4b-rca-atlas
+
+tasks:
+  phase_association: {condition: no_tools}
+  phase_picking: {window_length_samples: 2000}
+  event_verification: {}
+  phase_picking_tools_bare: {task: phase_picking, window_length_samples: 2000, condition: tools, practice: none}
+  phase_association_tools_bare: {task: phase_association, condition: tools, practice: none}
+
+epochs: 3
+max_samples: 8
+generation:
+  temperature: 0.7
+  seed: null
+  max_tokens: 4096

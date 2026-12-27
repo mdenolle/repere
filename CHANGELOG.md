@@ -13,6 +13,15 @@ there cross-references the version that delivered it.
 
 ### Added
 
+- **Models with edited weights, starting with `qwen3.5-4b-rca-atlas`** (RCA Atlas's edit of
+  Qwen3.5-4B, by M. Kidiwela). A profile in `config/models/open_models.yaml` with an `edit` block takes
+  every serving setting from the model it was made from;
+  `python -m repere_suites.edited_models build <name>` rebuilds the weights from pinned files and
+  refuses a result whose hash is not the authors'. Edited models run with tools and without added
+  instructions: the AgentSeismo runner skips tasks that add guidance. Experiments:
+  `config/agentseismo/edited_models.yaml`, `config/dvv/edited_models.yaml`. `REPERE_SERVE_GPUS` and
+  `REPERE_SERVE_PORT` move a sweep to another GPU and port. How to use them:
+  `docs/edited_models.md`; audit and results: `docs/edited_models_report.md`.
 - **Coloured skill-condition labels and a condition key on the board.** The
   table's Condition column shows `generic-coding-agent` outlined, `drafted` in
   amber and `evaluated` in green, the colours of the gaia-skills GAIA badges;

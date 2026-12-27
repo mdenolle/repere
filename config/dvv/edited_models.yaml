@@ -1,0 +1,29 @@
+# Edited-weights models on the dv/v tasks, each next to the model it was made from
+# (docs/edited_models.md). Same cases, tools and limits as base_cases.yaml; the dv/v agent gets
+# tool documentation but no guidance on how to choose, so both conditions are open to edited models.
+#
+#   pixi run -e rca python -m repere_suites.dvv.bench.run config/dvv/edited_models.yaml
+experiment_id: dvv-edited-models-v0.1
+
+dataset:
+  source: hf
+  repo: gaia-hazlab/repere-dvv-agent-dev
+  revision: 7867008a5aabff5bd336a5e6307e8dc5cc143722
+
+ids:
+  - easy-volcano-01-base-param
+  - easy-volcano-01-base-series
+  - medium-earthquake_fault-02-base-param
+  - medium-earthquake_fault-02-base-series
+  - hard-groundwater-04-base-param
+  - hard-groundwater-04-base-series
+
+models: [qwen3.5-4b, qwen3.5-4b-rca-atlas]
+
+conditions: [agent, no_tools]
+tasks: [dvv_series, param_recommendation]
+epochs: 3
+max_samples: 4
+
+limits: {max_tool_calls: 20, tool_timeout_s: 180, time_limit_s: 1800}
+generation: {temperature: 0.7, seed: null, max_tokens: 4096, max_tool_output: 4096}

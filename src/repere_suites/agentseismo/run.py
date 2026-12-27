@@ -65,6 +65,14 @@ def needs_images(name: str, task_cfg: dict[str, Any]) -> bool:
                                         in ("tools", "open", "scratch", "python_net"))
 
 
+def gives_instructions(name: str, task_cfg: dict[str, Any]) -> bool:
+    """The entry adds expert guidance to the question: AgentSeismo's instructions (the default practice of
+    its curated tools) or one of its own prompts. Tool descriptions and the answer format are not guidance."""
+    args = task_args(name, task_cfg)
+    practice = args.get("practice") or ("agentseismo" if args.get("condition") == "tools" else "none")
+    return practice != "none" or args.get("prompt") not in (None, "repere")
+
+
 DEFAULTS: dict[str, Any] = {"epochs": 3, "max_samples": 8,
                             "generation": {"temperature": 0.7, "seed": None, "max_tokens": 4096}}
 N_BOOT = 2000
@@ -433,6 +441,8 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
             entry: dict[str, Any] = {"hf_id": prof["hf_id"], "family": prof["family"], "size_b": prof["size_b"],
                                      "images": prof.get("images", 0), "thinking": prof.get("thinking"),
                                      "chat_template": prof.get("chat_template"), "skipped_tasks": {}}
+            if prof.get("edit"):
+                entry["edit"] = prof["edit"]
             run["models"][name] = entry
             try:
                 prof["full_revision"] = entry["revision"] = serve.full_revision(prof)
@@ -444,6 +454,8 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
             for t in task_cfg:
                 if needs_images(t, task_cfg) and not prof.get("images"):
                     entry["skipped_tasks"][t] = "text-only model: the task needs images"
+                elif prof.get("edit") and gives_instructions(t, task_cfg):
+                    entry["skipped_tasks"][t] = "edited model: run without added instructions, and this task adds them"
                 else:
                     todo.append(t)
             print(f"[run] === {name} ({prof['hf_id']} @ {prof['full_revision'][:12]}): {todo} ===", flush=True)

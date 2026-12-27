@@ -44,9 +44,13 @@ def load_registry(path: Path = REGISTRY) -> list[dict[str, Any]]:
 
 
 def display_name(name: str) -> str:
-    """qwen3.5-9b -> Qwen 3.5 9B, gemma4-e4b -> Gemma 4 E4B, claude-sonnet-5-5 -> Claude Sonnet 5.5."""
+    """qwen3.5-9b -> Qwen 3.5 9B, gemma4-e4b -> Gemma 4 E4B, claude-sonnet-5-5 -> Claude Sonnet 5.5;
+    an edited model is the model it was made from and the edit: Qwen 3.5 4B · RCA Atlas edit."""
     import re
 
+    edit = serve.load_profiles().get(name, {}).get("edit")
+    if edit:
+        return f"{display_name(edit['base'])} · {edit['label']}"
     m = re.fullmatch(r"(qwen|gemma|olmo)([\d.]+)-(.+)", name)
     if m:
         fam = {"qwen": "Qwen", "gemma": "Gemma", "olmo": "OLMo"}[m.group(1)]
@@ -68,7 +72,7 @@ def _models_meta() -> dict[str, dict[str, Any]]:
     from repere_suites.dvv.bench.run import load_api_profiles
 
     meta = {n: {"family": p["family"].capitalize(), "size_b": p["size_b"], "hf_id": p["hf_id"],
-                "weights_gb": _weights_gb(p)} for n, p in serve.load_profiles().items()}
+                "weights_gb": _weights_gb(p), "edit": p.get("edit")} for n, p in serve.load_profiles().items()}
     for n, p in load_api_profiles().items():
         meta[n] = {"family": str(p.get("family", "hosted")).capitalize(), "size_b": None, "hosted": True}
     return meta
@@ -288,9 +292,12 @@ HOSTED_COLOR = "#1d1a26"  # hosted models: neutral ink with a direct label (a fo
 
 
 def _series(mid: str) -> str:
-    """Models of one release, joined by a line in the size chart (OLMo 3 and 3.1 are one line)."""
+    """Models of one release, joined by a line in the size chart (OLMo 3 and 3.1 are one line).
+    An edited model stands alone: it is not another size of its release."""
     import re
 
+    if serve.load_profiles().get(mid, {}).get("edit"):
+        return display_name(mid)
     m = re.fullmatch(r"(qwen|gemma|olmo)([\d.]+)-.+", mid)
     if not m:
         return mid
@@ -467,6 +474,13 @@ def _metrics(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
             'are clean data, and the perturbed versions come with the held-out set.</p>')
 
 
+def _edit_note(r: dict[str, Any]) -> str:
+    e = r["edit"]
+    return (f"<li><b>{_e(r['name'])}</b>: weights of {_e(display_name(e['base']))} changed for a task ({_e(e['method'])}; "
+            f'<a href="https://github.com/{_e(e["repo"])}/tree/{_e(e["commit"])}">source</a>). '
+            "Same settings and tools as the original, no added instructions.</li>")
+
+
 def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[str, Any],
            earlier: dict[str, Any] | None) -> str:
     live = [c for c in cats if c.get("status") != "planned"]
@@ -543,6 +557,7 @@ hover a score for its interval.</p>
  tool calls, stored encrypted in the logs; no reasoning tokens were used.</li>
 <li>Processing choice is graded on the configuration file the agent saves; its final message is used only when there is no file.</li>
 <li>Each question is asked several times (repeats); a question's score is the mean over its repeats.</li>
+{''.join(_edit_note(r) for r in rows if r.get("edit"))}
 </ol>
 {earlier_html}
 <h2>Runs</h2>

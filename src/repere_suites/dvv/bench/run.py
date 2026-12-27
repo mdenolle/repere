@@ -414,6 +414,8 @@ def run_experiment(cfg: dict[str, Any], *, models: list[str] | None = None, limi
                                      "thinking": prof.get("thinking"),
                                      "chat_template": prof.get("chat_template"),
                                      "chat_template_sha256": serve.chat_template_sha256(prof)}
+            if prof.get("edit"):
+                entry["edit"] = prof["edit"]
             run["models"][name] = entry
             try:
                 prof["full_revision"] = entry["revision"] = serve.full_revision(prof)

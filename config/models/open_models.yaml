@@ -16,6 +16,10 @@
 #   max_model_len     context length served (tokens); lower only where weights
 #                     leave little GPU memory, and recorded with every result
 #   images            images per prompt the server accepts (0 = text-only model)
+#   edit              weights changed for a task (docs/edited_models.md). Such a model is named
+#                     <model>-<task>, takes every serving setting from edit.base, and is built here
+#                     with `python -m repere_suites.edited_models build <name>`. It is run without
+#                     added instructions (tools are allowed), next to the model it was made from.
 #
 # Revisions were resolved from the Hub on 2026-12-20; the download script records
 # what was actually fetched in $REPERE_EVAL_DATA_DIR/logs/downloaded_models.json.
@@ -36,6 +40,20 @@ models:
     reasoning_parser: qwen3
     thinking: {enable_thinking: false}
     images: 4
+  # RCA Atlas's "h1": Qwen3.5-4B edited to answer from the evidence it is given, by M. Kidiwela.
+  qwen3.5-4b-rca-atlas:
+    hf_id: edited/qwen3.5-4b-rca-atlas   # the name it is served under; these weights are not on the Hub
+    edit:
+      base: qwen3.5-4b
+      task: rca-atlas
+      label: RCA Atlas edit
+      method: closed-form rank-one changes to mlp.down_proj in layers 14-31, no training
+      repo: coszo-hub/Atlas
+      commit: 67f7e5f110b406690429a0cfc71603f01eec39ac
+      path: src/qwen_edit/h1_edit.safetensors
+      file_sha256: 72766fc4a4d3f9b75ca38c22905ad08264d8c6885eec5d71140f0254037d1798
+      weights_sha256: d0d62476a70a82ae80d29e2fb521deb93abf7bf1bf2949da4e1ab7e52e24d856
+      tensor: model.language_model.layers.{layer}.mlp.down_proj.weight
   qwen3.5-9b:
     hf_id: Qwen/Qwen3.5-9B
     revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a

@@ -10,6 +10,8 @@
 # Everything is configurable through the environment (defaults in brackets):
 #   LOCAL_MODEL_ID          [Qwen/Qwen3.6-27B]
 #   LOCAL_MODEL_REVISION    [1cda14dd71a3f47115850eb790f416f165da1cb5]  immutable HF commit
+#   LOCAL_MODEL_PATH        []           folder with weights that are not on the Hub (an edited model,
+#                           docs/edited_models.md); served under the name LOCAL_MODEL_ID
 #   LOCAL_MODEL_GPUS        [3]          CUDA_VISIBLE_DEVICES; tensor parallel = count
 #   LOCAL_MODEL_PORT        [8010]
 #   LOCAL_MODEL_HOST        [127.0.0.1]  never 0.0.0.0 without an API key and a firewall
@@ -39,6 +41,7 @@ set -euo pipefail
 
 : "${LOCAL_MODEL_ID:=Qwen/Qwen3.6-27B}"
 : "${LOCAL_MODEL_REVISION:=1cda14dd71a3f47115850eb790f416f165da1cb5}"
+: "${LOCAL_MODEL_PATH:=}"
 : "${LOCAL_MODEL_GPUS:=3}"
 : "${LOCAL_MODEL_PORT:=8010}"
 : "${LOCAL_MODEL_HOST:=127.0.0.1}"
@@ -72,6 +75,7 @@ write_status() {  # $1: pid of the server process
     printf '  "schema": "rca.vllm_status.v0.1",\n'
     printf '  "model_id": %s,\n' "$(json_str "$LOCAL_MODEL_ID")"
     printf '  "revision": %s,\n' "$(json_str "$LOCAL_MODEL_REVISION")"
+    printf '  "weights_path": %s,\n' "$(json_str "$LOCAL_MODEL_PATH")"
     printf '  "max_model_len": %d,\n' "$LOCAL_MODEL_MAX_LEN"
     printf '  "tool_call_parser": %s,\n' "$(json_str "$LOCAL_MODEL_TOOL_PARSER")"
     printf '  "reasoning_parser": %s,\n' "$(json_str "$LOCAL_MODEL_REASONING_PARSER")"
@@ -93,9 +97,11 @@ fi
 
 tp=$(awk -F, '{print NF}' <<<"$LOCAL_MODEL_GPUS")
 
+if [[ -n "$LOCAL_MODEL_PATH" ]]; then weights=("$LOCAL_MODEL_PATH" --served-model-name "$LOCAL_MODEL_ID")
+else weights=("$LOCAL_MODEL_ID" --revision "$LOCAL_MODEL_REVISION"); fi
+
 cmd=(pixi run --manifest-path "$VLLM_PIXI_MANIFEST" -e "$VLLM_PIXI_ENV"
-  vllm serve "$LOCAL_MODEL_ID"
-  --revision "$LOCAL_MODEL_REVISION"
+  vllm serve "${weights[@]}"
   --host "$LOCAL_MODEL_HOST" --port "$LOCAL_MODEL_PORT"
   --tensor-parallel-size "$tp"
   --max-model-len "$LOCAL_MODEL_MAX_LEN"
