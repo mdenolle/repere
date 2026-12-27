@@ -17,9 +17,22 @@ The perturbation levels below are Repère proposals. The parent projects supply 
 | Primary contrast | High added noise minus control | High added noise minus control |
 | Direction of harm | Negative | Positive |
 
-Compare each model to itself. Use the Qwen3.5-9B and Gemma 4 12B IT revisions from [the model registry](../config/models/open_models.yaml), thinking disabled, temperature 0 and generation seed 42. Use the same prompt, image settings and 512 output tokens as the [picking pilot](https://github.com/mdenolle/repere/blob/70d211ecb9aadef393f0fd723c754823ec120bf8/docs/hidden_picking.md). For dv/v use the existing [agent protocol](../config/dvv/base_cases.yaml) with Python and codameter, its tool and token limits, and the same temperature and generation seed as the image test. The image test measures unaided picking. The dv/v test measures an agent running a pipeline. Report them separately.
+### Generation settings for this study
 
-Identical images can yield different answers on repeated inference. Repeat an identical control in a separate session to measure run variability. Disable response caching, interleave conditions in randomized order per model, and reset context and sandbox between cases. Preassign one control as primary before randomization. Show the second control alongside it.
+Compare each model to itself using the Qwen3.5-9B and Gemma 4 12B IT revisions from [the model registry](../config/models/open_models.yaml). Disable thinking and response caching. Apply the following settings explicitly to every arm, including both controls.
+
+| Task | Temperature | Generation seed | Maximum output tokens per reply | Epochs per arm |
+|---|---:|---:|---:|---:|
+| Unaided phase picking | 0 | 42 | 512 | 1 |
+| dv/v agent with Python and codameter | 0 | 42 | 4,096 | 1 |
+
+The [picking pilot](https://github.com/mdenolle/repere/blob/70d211ecb9aadef393f0fd723c754823ec120bf8/docs/hidden_picking.md) supplies the prompt and image preparation. The 512-token cap is a choice for this study. The [standard catalog configuration](../config/agentseismo/catalog_pilot.yaml) and [dv/v configuration](../config/dvv/base_cases.yaml) specify temperature 0.7, no fixed seed, 4,096 output tokens and three epochs. Override those settings according to the table and retain the dv/v tool limits. Record the effective settings in each run manifest. Keep the generation seed separate from private perturbation seeds.
+
+### Fixed-setting replay
+
+Designate the primary control before randomization. Replay its identical input in a separate session with the same generation settings. Verify matching input hashes, interleave arms in randomized order per model and reset context and sandbox between cases. Report replay minus primary score and the number of cases with changed predictions or failure status. Use only the primary control for intervention contrasts.
+
+This replay checks reproducibility under fixed settings. Differences can reveal execution instability. Neither the replay nor the paired case bootstrap estimates variability from stochastic decoding. That question would require a separate experiment with nonzero temperature and independently assigned generation seeds.
 
 ## A. AgentSeismo
 
@@ -29,7 +42,7 @@ Apply each intervention to the raw Z/N/E samples **after** selecting the private
 
 | Arm | Specification | Intended diagnostic |
 |---|---|---|
-| Control × 2 | Same private waveform, independent requests | Run variability |
+| Control × 2 | Same private waveform, independent requests | Fixed-setting replay agreement |
 | Gain sham | Multiply all samples by 2 | Per-component peak normalization should yield the same pixels. Check offline only. |
 | Background × 2 | Add the same three-component noise segment at 1× and 3× its recorded amplitude | Sensitivity to increased ambient noise at the same instrument |
 | Saturation × 2 | Hard-clip at two fixed simulated recorder limits, calibrated below | Loss of dynamic range despite preserved timing |
@@ -59,7 +72,7 @@ Use the **time-series task** first. A missing waveform component in A has two di
 
 | Arm | Specification | Intended diagnostic |
 |---|---|---|
-| Control × 2 | Same arrays and processing question | Run variability |
+| Control × 2 | Same arrays and processing question | Fixed-setting replay agreement |
 | Gain sham | Multiply all correlations by 2 | Check whether estimator or preprocessing depends on absolute scale |
 | Colored noise × 2 | Add a common underlying noise draw scaled to 0.05 and 0.20 times correlation SD | Coda recovery with degraded correlation quality |
 | Variable gain × 2 | Scale each channel-day by exp(σz) with σ = 0.10 or 0.40 and the same standard-normal draws z | Sensitivity to day weighting and reference construction |
@@ -85,7 +98,7 @@ Run the recommended codameter recipe, a fixed clean-selected pipeline and the no
 2. **Separate validity from difficulty.** Apply the previous five-point parity check only to the shifted, otherwise intact picking control versus its public parent. Deliberately degraded arms may reduce baseline performance. Retain those failures. If an arm obscures arrivals or destroys recovery, label it a stress condition and report it separately. Never select trials using agent scores. Do not replace failed draws to meet a preferred outcome.
 3. **Private execution.** Derive independent streams for parent, intervention and run order. Share nuisance realizations across strengths and models. Keep a private manifest of source revisions, seeds, draws, transforms, masks, model versions, tool limits, image and array hashes, and scoring results. Use opaque IDs. Do not expose source catalog lookups, truth files or other conditions to the solver. Record interrupted calls separately from scientific failure.
 4. **Inference.** Average matched changes within each earthquake before resampling 91 event groups for picking. Report trace-weighted scores separately for comparability. For dv/v, average within recipe then weight the three recipes equally. Resample entire histories within recipe, never individual days. Use 10,000 paired resamples and show 95% percentile intervals, valid counts and all history-level changes. Four histories per recipe support a pilot only. Report channel-loss results for the hard recipe alone. Treat all secondary contrasts as exploratory.
-5. **Interpretation.** Compare control drift against intervention effects. Intervals spanning zero are inconclusive. Do not claim equivalence without a preregistered practical margin. If both agents and reference pipelines fail, investigate signal observability before attributing the loss to reasoning. Repeat the frozen protocol on independent draws before considering leaderboard use.
+5. **Interpretation.** Report replay differences alongside intervention effects. Intervals spanning zero are inconclusive. Do not claim equivalence without a preregistered practical margin. If both agents and reference pipelines fail, investigate signal observability before attributing the loss to reasoning. Repeat the frozen protocol on independent draws before considering leaderboard use.
 
 ### Evaluation budget
 
