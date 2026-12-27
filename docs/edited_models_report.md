@@ -18,8 +18,9 @@ We checked that calculation and compared the edited model with the original.
   replies before giving the verdict in the required form. The original did so once. Its score fell from .59
   to .30.
 
-A direct edit can thus change one habit cheaply, but the habit it teaches here, stopping early, is not
-confined to the task it was made for.
+The two steps that teach the model to stop cause this harm; the step that teaches it to admit a gap does not.
+Tasks where the model answers through tools were unharmed. A direct edit can thus change a habit cheaply, but
+stopping early is a habit that spreads beyond the task it was made for.
 
 ## 1. The edit
 
@@ -121,8 +122,18 @@ words, and then stopped. It lost more verdicts than the original on 47 of 60 que
 Of the replies that did contain a verdict, 55 of 88 were right, against 123 of 179. The same fault cost it 16 of
 300 answers in phase picking (one more ran out of length); the original lost none.
 
-Which of the three steps causes this is not known yet: the same prompts are being replayed on the original,
-e1, e1 with g1, and the full edit.
+**Which step causes it.** We replayed the 60 verification prompts, three times each, on the original and
+after each step:
+
+| Version | Replies without a verdict, of 180 | Change from the line above, by question |
+|---|---|---|
+| Original | 0 | |
+| e1 | 66 | more on 45, fewer on 0 (p = 6 × 10⁻¹⁴) |
+| e1, g1 | 54 | more on 15, fewer on 22 (p = .32) |
+| e1, g1, h1 (the published edit) | 95 | more on 34, fewer on 7 (p = 3 × 10⁻⁵) |
+
+The two edits that teach stopping cause it. The one that teaches admitting a gap does not. A version with
+g1 alone may therefore keep the honesty without this cost; we did not build it.
 
 Tool use was tested separately on 150 of the original's logged turns that end in a tool call. Neither model
 was likely to stop before the call (chance below .001). So tool use looks unharmed. The fault appears
@@ -146,7 +157,7 @@ tools also asks for a closing JSON object and lost no answer, so the format alon
 3. **Score needless notes independently.** One word rule both picks the moments to change and counts the
    result.
 4. **Test, or prevent, early stopping outside Atlas.** Adding replies that must end in a required format to
-   the moments left alone would be the natural next version.
+   the moments left alone would be the natural next version. So would testing g1 alone.
 5. **Correct the code's description.** `build.py` says honest notes are held at zero and lists a `--guard`
    option; neither is in the code. `build3.py` does include them.
 6. **Check before writing.** `apply_edit.py` leaves a complete wrong model behind if its final check fails.
