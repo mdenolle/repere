@@ -311,13 +311,21 @@ constant $K/(K-1)$ and the expression is negative for every record that is not
 unanimous.
 
 **Robustness to changes in observations.** We propose a
-[paired perturbation study](https://github.com/mdenolle/repere/blob/a1aafe199c9c34dc0525bcb12c963b73dd3fdee5/docs/physical_perturbations.md)
+[paired perturbation study](https://github.com/mdenolle/repere/blob/7d142b0408dcbd3d3c7415b420b6f60d4bc9a131/docs/physical_perturbations.md)
 on two additional tasks. We would generate each private case once, hold
 its physical target fixed and change one observation property at a time.
 The primary contrast would compare high added noise with the intact
-control. A second identical control in a separate session would measure
-run variability. We would randomize presentation order, reset agent
-context between cases and share the same realizations across models.
+control designated before randomization. We would randomize presentation
+order, reset agent context between cases and share the same realizations
+across models.
+
+For this study we would disable thinking and response caching, set
+temperature to zero and the generation seed to 42, and run one epoch
+per arm. We would cap each reply at 512 output tokens for phase picking
+and 4,096 for velocity monitoring. A separate session would replay the
+identical control under these settings to check reproducibility. We would
+report score differences and changes in predictions or failure status.
+This replay cannot estimate variability from stochastic decoding.
 
 For [AgentSeismo phase picking](https://doi.org/10.31223/X5H248), we
 would shift the origin of a 20-second window and update both analyst
