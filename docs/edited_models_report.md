@@ -98,8 +98,7 @@ reading them.
 ## 4. Repère's own tasks
 
 Both models ran with the same harness, tools and settings, three repeats per question, with no added
-instructions. Scores are the means Repère reports. "Running" marks results still to come when this version
-was written.
+instructions. Scores are the means Repère reports.
 
 | Task | Score: original | edited | Usable answers: original | edited |
 |---|---|---|---|---|
@@ -108,13 +107,14 @@ was written.
 | Phase picking with tools (300) | .995 | .995 | 300 | 300 |
 | Phase association, no tools (45) | .070 | .078 | 45 | 45 |
 | Phase association with tools (45) | .155 | .178 | 45 | 45 |
-| dv/v time series with tools (9) | .000 | running | 9 | running |
-| dv/v parameters with tools (9) | .171 | running | 9 | running |
-| dv/v parameters, no tools (9) | .168 | running | 9 | running |
+| dv/v time series with tools (9) | .000 | .000 | 0 | 0 |
+| dv/v parameters with tools (9) | .171 | .180 | 2 | 3 |
+| dv/v parameters, no tools (9) | .168 | .192 | 3 | 4 |
 
 Only verification differs clearly (worse on 39 questions, better on 3, p = 6 × 10⁻⁹). With tools,
 where the answer is handed in through a tool call, the edited model does as well as the original. With 15
-association questions and 3 dv/v cases, those rows can show a collapse but not a small change.
+association questions and 3 dv/v cases, those rows can show a collapse but not a small change. On dv/v both
+models mostly fail to give a valid answer at all, so those rows say little about the edit.
 
 **Why verification fails.** The task shows four images of a candidate event and asks for reasoning that ends
 in a JSON verdict. In 90 of its 92 failures the edited model wrote its reasoning, often with a conclusion in
