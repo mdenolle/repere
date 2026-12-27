@@ -127,8 +127,9 @@ becomes a burden on a university or data centre. Rules for every condition:
 - Common packages install from local copies (`cache/wheels`, read-only).
 
 The pilot `20261227T150347Z-cb0431` broke this rule: SeisBench queries its
-repository whenever a model lists the available weights, which made 400
-connections (about 10 MB) to DESY over 8 questions. It was stopped on 2026-12-27.
+repository whenever a model lists the available weights, which made 914
+connections (22 MB) to DESY over 16 answers, all with AgentSeismo's
+instructions. It was stopped on 2026-12-27.
 
 Runs made before pull request #69 was fixed had gaps here: the DESY host was
 open, numeric addresses passed, and the pip cache was shared. Of the network
