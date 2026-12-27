@@ -3,7 +3,7 @@
 %
 % !!! VERIFY EVERY ENTRY BEFORE SUBMISSION !!!
 %
-% These entries were written from memory and MUST be checked against the actual
+% Some legacy entries were written from memory. Check them against the actual
 % publications (authors, year, volume, pages, DOI) before the manuscript leaves
 % your hands. An incorrect or invented citation in a Nature submission is a
 % serious problem, and no automated tool should be trusted to have got them
@@ -21,21 +21,64 @@
 %   -> Import into Zotero, confirm each DOI resolves, regenerate.
 %
 % STILL MISSING (add before submission):
-%   * A reference on benchmark/training-data contamination, for the Methods
-%     "Contamination control" section.
+%   * A reference on benchmark/training-data contamination for the Methods.
 %   * A reference for Ollama, and for the codameter package.
 % ===========================================================================
 
+% Primary sources checked for the scientific roadmap, 27 December 2026.
 @article{asta2025astabench,
-  title   = {{AstaBench}: Rigorous Benchmarking of {AI} Agents with a Scientific
-             Research Suite},
-  author  = {{Asta Team, Allen Institute for AI}},
-  journal = {arXiv preprint arXiv:2510.21652},
-  year    = {2025},
-  doi     = {10.48550/arXiv.2510.21652},
-  note    = {VERIFIED: arXiv ID confirmed. Expand the author list from the paper
-             before submission. This is the closest prior art: it likewise
-             controls for model cost and tool access when comparing agents.}
+  title = {{AstaBench}: Rigorous Benchmarking of {AI} Agents with a Scientific Research Suite},
+  author = {Jonathan Bragg and Mike D'Arcy and Nishant Balepur and Dan Bareket and Bhavana Dalvi and Sergey Feldman and Dany Haddad and Jena D. Hwang and Peter Jansen and Varsha Kishore and Bodhisattwa Prasad Majumder and Aakanksha Naik and Sigal Rahamimov and Kyle Richardson and Amanpreet Singh and Harshit Surana and Aryeh Tiktinsky and Rosni Vasu and Guy Wiener and Chloe Anastasiades and Stefan Candra and Jason Dunkelberger and Dan Emery and Rob Evans and Malachi Hamada and Regan Huff and Rodney Kinney and Matt Latzke and Jaron Lochner and Ruben Lozano-Aguilera and Cecile Nguyen and Smita Rao and Amber Tanaka and Brooke Vlahos and Peter Clark and Doug Downey and Yoav Goldberg and Ashish Sabharwal and Daniel S. Weld},
+  journal = {arXiv preprint arXiv:2510.21652}, year = {2025},
+  doi = {10.48550/arXiv.2510.21652}
+}
+
+@article{chen2024scienceagentbench,
+  title = {{ScienceAgentBench}: Toward Rigorous Assessment of Language Agents for Data-Driven Scientific Discovery},
+  author = {Ziru Chen and Shijie Chen and Yuting Ning and Qianheng Zhang and Boshi Wang and Botao Yu and Yifei Li and Zeyi Liao and Chen Wei and Zitong Lu and Vishal Dey and Mingyi Xue and Frazier N. Baker and Benjamin Burns and Daniel Adu-Ampratwum and Xuhui Huang and Xia Ning and Song Gao and Yu Su and Huan Sun},
+  journal = {arXiv preprint arXiv:2410.05080}, year = {2024},
+  doi = {10.48550/arXiv.2410.05080}
+}
+
+@article{zhang2026seismic,
+  title = {Accelerating data-driven seismic discovery with artificial intelligence agents},
+  author = {Zhihan Zhang and Yiyu Ni and Jiuyang Lyu and Jiayi Yuan and Alexander Metzger and Jiexin Ding and Yubin Kim and Liyao Gao and David Mencin and Gregory D. Abowd and Shwetak Patel and Natasha Jaques and Vikram Iyer and Marine Denolle},
+  journal = {EarthArXiv preprint}, year = {2026}, doi = {10.31223/X5H248}
+}
+
+@article{meng2022locating,
+  title = {Locating and Editing Factual Associations in {GPT}},
+  author = {Kevin Meng and David Bau and Alex Andonian and Yonatan Belinkov},
+  journal = {arXiv preprint arXiv:2202.05262}, year = {2022},
+  doi = {10.48550/arXiv.2202.05262}
+}
+
+@article{gu2024editing,
+  title = {Model Editing Harms General Abilities of Large Language Models: Regularization to the Rescue},
+  author = {Jia-Chen Gu and Hao-Xiang Xu and Jun-Yu Ma and Pan Lu and Zhen-Hua Ling and Kai-Wei Chang and Nanyun Peng},
+  journal = {arXiv preprint arXiv:2401.04700}, year = {2024},
+  doi = {10.48550/arXiv.2401.04700}
+}
+
+@article{pryzant2023prompt,
+  title = {Automatic Prompt Optimization with {“Gradient Descent”} and Beam Search},
+  author = {Reid Pryzant and Dan Iter and Jerry Li and Yin Tat Lee and Chenguang Zhu and Michael Zeng},
+  journal = {arXiv preprint arXiv:2305.03495}, year = {2023},
+  doi = {10.48550/arXiv.2305.03495}
+}
+
+@article{munchmeyer2021picker,
+  title = {Which picker fits my data? A quantitative evaluation of deep learning based seismic pickers},
+  author = {Jannes Münchmeyer and Jack Woollam and Andreas Rietbrock and Frederik Tilmann and Dietrich Lange and Thomas Bornstein and Tobias Diehl and Carlo Giunchi and Florian Haslinger and Dario Jozinović and Alberto Michelini and Joachim Saul and Hugo Soto},
+  journal = {arXiv preprint arXiv:2110.13671}, year = {2021},
+  doi = {10.48550/arXiv.2110.13671}
+}
+
+@article{zhan2013spurious,
+  title = {Spurious velocity changes caused by temporal variations in ambient noise frequency content},
+  author = {Zhongwen Zhan and Victor C. Tsai and Robert W. Clayton},
+  journal = {Geophysical Journal International}, year = {2013},
+  volume = {194}, number = {3}, pages = {1574--1581}, doi = {10.1093/gji/ggt170}
 }
 
 @misc{inspectai,
@@ -120,13 +163,12 @@
 @inproceedings{kapoor2026hal,
   title     = {Holistic Agent Leaderboard: The Missing Infrastructure for
                {AI} Agent Evaluation},
-  author    = {Kapoor, Sayash and Stroebl, Benedikt and Narayanan, Arvind},
+  author    = {Sayash Kapoor and Benedikt Stroebl and Peter Kirgis and Nitya Nadgir and Zachary S. Siegel and Boyi Wei and Tianci Xue and Ziru Chen and Felix Chen and Saiteja Utpala and Franck Ndzomga and Dheeraj Oruganty and Sophie Luskin and Kangheng Liu and Botao Yu and Amit Arora and Dongyoon Hahm and Harsh Trivedi and Huan Sun and Juyong Lee and Tengjun Jin and Yifan Mai and Yifei Zhou and Yuxuan Zhu and Rishi Bommasani and Daniel Kang and Dawn Song and Peter Henderson and Yu Su and Percy Liang and Arvind Narayanan},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2026},
   doi       = {10.48550/arXiv.2510.11977},
   note      = {VERIFIED: arXiv 2510.11977 v1, 13 Oct 2025, 15 pp.; accepted
-               ICLR 2026. Kapoor and Stroebl contributed equally; expand the
-               full author list from the paper before submission. The
+               ICLR 2026. Kapoor and Stroebl contributed equally. The
                hal-harness README's BibTeX uses a different title for the same
                work. Source of the convex-hull cost frontier and of the
                single-run/no-CI problem statement. arXiv distribution licence

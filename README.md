@@ -6,6 +6,8 @@ Repère evaluates **geophysical research agents**. Can an agent apply a geophysi
 
 We start with subsurface structure monitoring and earthquake catalog building. Geophysical observing networks are planned. We aim to expand coverage by importing benchmarks from research papers and parent repositories, then generating hidden cases at evaluation time. Scientific accuracy and reliability come first. We record tools, guidance and cost alongside the results.
 
+We plan to compare the same small model with and without a dedicated weight edit for each task, under matched instructions and tool access. Each edit starts from the original checkpoint. The [scientific audit](docs/scientific_audit.md) separates existing evidence from the [planned comparisons](ROADMAP.md#development-priorities).
+
 [Benchmark strategy and current coverage](docs/benchmark_strategy.md) · [Contribute to the leaderboard](CONTRIBUTING.md)
 
 The narrative overview lives on the [landing page](https://mdenolle.github.io/repere/) (served from [`site/`](site/)); this README is the developer guide. Every metric, tier and row-field name is defined once in [`docs/glossary.md`](docs/glossary.md).

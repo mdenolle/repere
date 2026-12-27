@@ -10,11 +10,8 @@
 # ---------------------------------------------------------------------------
 
 title: >-
-  When does scaffolding substitute for scale? Cost-aware evaluation of
-  scientific AI agents
-
-# Nature asks for a short "running" title (<= 50 characters).
-short-title: Cost-aware evaluation of scientific AI agents
+  Evaluating geophysical research agents with Repère
+short-title: Evaluating geophysical research agents
 
 author:
   - name: Marine Denolle
@@ -46,12 +43,10 @@ affiliations:
 # ---------------------------------------------------------------------------
 
 author-contributions: >-
-  M.D. conceived the evaluation framework — the frugality-first framing against
-  quality floors, the scorability spectrum, negative-case discipline,
-  skill-conditioned evaluation and the skill-lift quantity, the three-family
-  taxonomy, and the secret-seed contamination-control design — designed and
-  implemented the software, designed and executed the live evaluation protocol,
-  analysed the results and wrote the manuscript.
+  M.D. conceived the evaluation framework, designed and implemented the
+  software, designed and executed the live evaluation protocol, analysed
+  the results and wrote the manuscript.
+
   TODO: one sentence per co-author, stating what they actually did (Nature
   requires specificity; "contributed to the project" is not acceptable).
 
@@ -59,18 +54,17 @@ competing-interests: >-
   The authors declare no competing interests.
 
 data-availability: >-
-  The public validation splits, the live evaluation results underlying Fig. 1
-  and Tables 1–2, and the figure source data are available at
-  https://github.com/mdenolle/repere. The hidden test splits are available
-  as a gated dataset; the generator is public and auditable, and only the master
-  seed is withheld, so the truth set can be inspected without disclosing its
-  answers (see Methods, "Contamination control").
+  The July evaluation aggregates and the source data for Fig. 1 and
+  Tables 1–2 are available in the Repère repository. The proposed paired
+  editing study has no reported results. Access to parent datasets is
+  governed by their respective licences.
   TODO: mint a Zenodo DOI for the release and cite it here.
 
 code-availability: >-
-  Repère, including the evaluation substrate, all scorers, the sandbox, the
-  skills and the scripts that reproduce every number and figure in this paper,
-  is available at https://github.com/mdenolle/repere under an MIT licence.
+  Repère and the figure generation script are available at
+  https://github.com/mdenolle/repere under an MIT licence. Reproducing
+  later benchmark integrations can require separate access to upstream
+  software and private scorers.
   TODO: archive the exact commit on Zenodo and cite the DOI.
 
 acknowledgements: >-

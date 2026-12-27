@@ -6,11 +6,11 @@ picking, phase association and event verification have since been built
 (`src/repere_suites/agentseismo/`); the tool conditions are described under
 "Curated software and curated practice" below.
 
-Sources read: the four dataset cards and `phase-association-parameters/data/test.jsonl`
-on the Hub (revisions below). The code repository the cards point to
-(`iamZhihanZhang/AgentSeismo`, with the original prompts and scoring) is not
-visible from this machine. It is either private or not yet released, so the
-original prompts have not been checked.
+The initial assessment used four dataset cards and `phase-association-parameters/data/test.jsonl`.
+The [December 27 update](#decisions-2026-12-27) covers the private upstream
+checkout at `a713a4f` and identifies which scorers are available. The
+[scientific audit](scientific_audit.md) distinguishes AgentSeismo's trained
+event verifier from Repère's proposed instructions and weight edits.
 
 | Dataset (revision) | Task | Size | Licence | Needs |
 |---|---|---|---|---|

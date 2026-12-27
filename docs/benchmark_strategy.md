@@ -28,4 +28,10 @@ For AgentSeismo phase picking, start from authorized waveforms with analyst P an
 
 Report P and S mean absolute error by window length and missing picks as specified by the [parent card](https://huggingface.co/datasets/AgentSeismo/vlm-phase-picking). Report Repère's 0.5-second hit rate separately. For association settings, changing a study region would invalidate its published answer. Keep that task public until new reference settings can be validated.
 
-This extension is proposed. Today's [hidden split workflow](dataset_submission.md#5e-building-the-hidden-split-generators-rules-parity) builds private files before evaluation. Automatic import and generation in one run remains a development goal.
+A [separate pilot](https://github.com/mdenolle/repere/pull/68) implements this extension for image-based picking on known events. Today's [hidden split workflow](dataset_submission.md#5e-building-the-hidden-split-generators-rules-parity) builds private files before evaluation. Automatic import and generation in one run remains a development goal.
+
+## Comparing agent configurations
+
+For every admitted benchmark, keep a public reference track and a paired private track. Separate development examples from both scored tracks before producing guidance, fitting edits or choosing tools. Group related records together. A public test that informed development remains a practice comparison. A second rendering of that test cannot restore source independence.
+
+Register the original checkpoint, the task of any weight change, the origin of the instructions, the accessible data and the tool versions. Compare each configuration on the same frozen draws. A comparison between an image reader and a waveform-processing agent measures the whole system. To attribute a difference to the tool, hold the observations and instructions fixed. See the [study design and audit](scientific_audit.md) for the comparison matrix and [roadmap](../ROADMAP.md) for implementation order.

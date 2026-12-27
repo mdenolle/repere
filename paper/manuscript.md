@@ -1,115 +1,77 @@
 ## Abstract
 
-Repère evaluates geophysical research agents by asking whether they can
-apply a method to new cases within the domain of an existing benchmark.
-We organize tasks by geophysical method and distinguish public benchmark
-results from private tests on scientifically constrained variations.
-The framework supports separate hidden-case generators for velocity
-monitoring and seismic detection. Our longer-term goal is to retrieve
-published benchmarks and generate validated cases at evaluation time.
-Here we examine a narrower question using two seismological tasks.
-How does domain guidance affect the scores and API charges of the
-tested systems? These experiments use public and validation cases.
-Running the framework live on geoscience tasks across four locally executed
-open-weight models and one cloud model, we observed larger gains from the tested guidance on parameter selection
-than on code generation for each local model. Two local models matched the
-cloud model's parameter score. We measured API charges only. We further
-show that a simulated evaluation harness reported a confident score on a task
-on which the first live run scored zero, and argue that benchmarks must be
-validated against live systems before they are trusted.
+Repère asks when a small model can perform a geophysical research task
+reliably as observations change. We propose pairing public reference
+cases with private, physically constrained variants generated at evaluation
+time. Across these pairs we would vary task-specific weight edits,
+instructions and tools independently. Each edit would start from the
+same generic checkpoint. The first experiments address one part of this
+design. On public and validation cases, all four local models gained more
+from domain guidance on seismic velocity monitoring parameter selection
+than on detector code generation. Two matched the cloud model's guided
+parameter score. Each configuration ran once, and cost measurements cover
+API charges only. These results motivate a prospective test of whether
+weight edits improve scientific accuracy on fresh cases beyond what
+instructions and tools achieve, without impairing other tasks.
 
 ## Main
 
-A research agent that recovers published parameters may still struggle
-when a waveform changes. Repère aims to measure both performance on an
-existing benchmark and transfer to fresh cases within the same domain.
-Our initial geophysical areas include monitoring changes in subsurface
-structure and building earthquake catalogs. Within these areas, agents
-may need to read papers, write code or coordinate scientific tools.
-A study of individual tasks provides evidence about those components.
-Evaluating a complete research workflow requires additional tests.
+An agent can choose a plausible seismic velocity monitoring configuration
+yet fail to recover an imposed change. A phase picker can locate an arrival
+on a published image yet lose it when the recording window moves. A
+laboratory needs to know which parts of the system help in each situation,
+and how much evidence supports deploying it.
 
-In this initial experiment we ask how domain guidance changes performance
-on two components and what API charges accompany those changes.
+ScienceAgentBench draws tasks from papers, validates them with subject
+experts and tests the effect of expert knowledge[@chen2024scienceagentbench].
+AstaBench provides controlled tools and cost comparisons across scientific
+workflows[@asta2025astabench]. Repère uses Inspect[@inspectai] and groups
+tasks by geophysical method, initially earthquake catalog building and
+subsurface monitoring. Our proposed contribution is to combine three
+comparisons on the same scientific cases.
 
-Agentic scientific benchmarking has begun to close this gap, and we build on it
-directly. AstaBench[@asta2025astabench] benchmarks agents on scientific research
-tasks while explicitly controlling for model cost and tool access, and is the
-closest prior art to this work; our substrate is aligned with
-Inspect[@inspectai] for the same reason. **We therefore do not claim that cost
-has been ignored.** Our claim is narrower and, we think, more consequential:
-cost-aware benchmarks still treat *scaffolding* as a confound to be controlled,
-whereas for a laboratory the scaffolding is the very thing it can choose. Three
-observations follow, and they are what Repère is built from.
+First, we would pair observations from a public benchmark with new
+within-domain variants. A change of time origin requires a corresponding
+change in reference indices. Added noise can leave arrival times fixed
+while making them harder to measure. These interventions ask different
+questions about coordinate consistency and sensitivity to lost information.
+Independent earthquakes or new velocity histories provide a further test
+of transfer beyond a particular source. Prior picker comparisons distinguish
+performance on a source dataset from transfer to other recording
+conditions[@munchmeyer2021picker]. In monitoring, changes in noise spectra
+alone can produce apparent velocity changes[@zhan2013spurious]. This
+motivates zero-change controls.
 
-First, resource use affects whether a laboratory can deploy a system. A group that cannot
-spend a frontier-model call on every step of a workflow needs to know where a
-cheap model suffices. A leaderboard on which every entry clears the bar cannot
-tell it, because the cost axis is decoration when nothing fails. This has an
-uncomfortable corollary that we adopt deliberately: a useful benchmark must
-contain systems that are *not good enough*.
+Second, we would test whether a dedicated weight edit makes a small
+checkpoint useful for one task. For event verification, Zhang et al.
+trained Qwen3-VL students on expert labels and reasoning traces, including
+a 4B student taught by Gemini 3.1 Pro[@zhang2026seismic]. That result
+concerns a fine-tuned verifier. Direct weight editing has been studied for
+factual associations[@meng2022locating], with documented risks to other
+abilities[@gu2024editing]. Whether it improves geophysical measurement or
+decision making is an open question.
 
-Second, **the unit of deployment is not a model, and scaffolding is a choice
-rather than a confound**. Laboratories do not deploy models; they deploy models
-together with scaffolding — a system prompt, a domain skill, a tool harness, an
-agent loop. Existing agentic benchmarks rightly *control* for tool access so that
-agents can be compared fairly[@asta2025astabench]. But a laboratory is not trying
-to compare agents under matched conditions; it is trying to decide *which
-conditions to buy*. The actionable quantity is therefore how far a given piece of
-scaffolding **moves** a given model — a quantity that is invisible when
-scaffolding is held fixed, however carefully. Making that movement the object of
-measurement, rather than a nuisance parameter, is this paper's central
-methodological commitment.
+Third, we would vary instructions and tool access for both original and
+edited weights. We would distinguish expert guidance, instructions
+summarised from teacher demonstrations and a student trained on those
+demonstrations. Comparing these alternatives at a fixed inference budget
+can reveal whether an edit adds value once the agent has access to
+domain software.
 
-Third, **much scientific data cannot leave the building**. Embargoed catalogues,
-pre-publication observations and collaborator data under agreement mean that, for
-a large class of real work, closed application-programming-interface (API) models
-are the ones a group is *not permitted* to use. A benchmark that measures only
-API models is silent about the tools a laboratory may actually run.
-
-We present Repère, an evaluation framework constructed from these three
-observations, and instantiate it on geoscience tasks. The framework's commitments
-are stated in Methods; its consequences are the subject of this paper. Running it
-live — with real prompts, real domain skills, model-generated code executed in a
-sandbox, deterministic scoring and costs taken from realised token usage — yields
-different outcomes across our two tasks. Two local models matched the cloud
-model on parameter selection with guidance. All four local models scored
-below the cloud model on code generation in both conditions. We also report a methodological result of
-independent interest: our own *simulated* harness reported a confident, internally
-consistent score on a task on which the initial live run scored zero.
+Here we report a first experiment with two software tasks. We vary human
+guidance for five models and measure scientific scores and API charges.
+The proposed private comparisons and task-specific edits are future work.
 
 ## Results
 
-### A framework organised around the adoption decision
+### What the initial experiment measures
 
-Repère evaluates *(model, scaffolding)* configurations against a **quality
-floor** — the score below which an output is not scientifically usable — and
-reports, jointly, the score and the realised cost. The recommended system is the
-cheapest configuration clearing the floor, not the highest scorer. Locally
-executed models incur no API charge in this comparison. Hardware, energy
-and operator time are outside this accounting.
-
-Three further commitments make the resulting numbers trustworthy, and are
-detailed in Methods. The **scorability spectrum** orders scorer types by
-verifiability — from deterministic reference matching, through numerical
-tolerance and perceptual comparison, to trajectory agreement and finally a
-model-based judge — and imposes a construction rule: push every task as far
-toward deterministic verification as it will go, admitting a judge only where no
-stronger check can be expressed. **Negative-case discipline** requires that every
-evaluation contain instances in which the correct answer is explicitly *nothing*,
-so that confident fabrication is a scored failure rather than an invisible one.
-And **skill-conditioned evaluation** makes the unit of measurement the deployed
-pair rather than the model: each task is run with the domain skill withheld and
-supplied, and we define the **skill lift** as the difference in score
-attributable to the guidance alone.
-
-We organise scientific evaluations into three families — document-based (reading
-and reasoning over the literature), software-agent (driving real scientific
-software), and research-workflow (orchestrating sub-agents, scored on the
-trajectory of calls rather than the answer). The evaluations reported here are
-drawn from the software-agent family; the other two are specified and supported
-by the substrate but are not yet populated with mature evaluations, a limitation
-we return to in the Discussion.
+The unit of comparison is a model with a specified task interface and
+guidance condition. We report the change in mean score when a human-authored
+skill is supplied. Local inference incurred no API charge. Hardware, energy
+and operator time were outside this accounting. We use an illustrative
+quality threshold to show how a deployment decision depends on the task.
+These experiments measure components of a research workflow.
 
 ### Parameter selection with domain guidance
 
@@ -169,46 +131,32 @@ method on the same pair of observations would help distinguish a loss of
 usable information from a failure in the agent's processing choices.
 The experiments in Tables 1 and 2 do not test this question.
 
-Our findings also bear on how benchmarks should be built. The scorability
-spectrum is a discipline rather than a taxonomy, and applying it changes how
-tasks are *written*: a literature task that appears irreducibly judgemental
-frequently decomposes into a deterministic retrieval component, a deterministic
-grounding component, and a small genuinely subjective residue. Shrinking the
-judged surface shrinks the noise, and with it the temptation to accept a
-plausible number in place of a verified one — a temptation to which, as we
-document above, we ourselves initially succumbed.
+The initial study covers 11 detector cases derived from a single event
+and 20 monitoring cases. Each configuration ran once. The parameter scorer
+saturates, and a detector score combines code validity and scientific
+output. Both features can conceal changes in scientific performance.
+The prospective study therefore retains errors in physical units and
+counts invalid answers separately. A model that produces more parseable
+answers may help a workflow even if its scientific judgement is unchanged.
 
-Several limitations bound these conclusions, and we state them plainly. The
-evaluation suite is deliberately small: two evaluations, both drawn from one of
-the three proposed families and both from seismology, with 11 and 20 items
-respectively, five models, and a single deterministic run per configuration. Individual scores carry uncertainty that we do not quantify.
-Skill lift is a property of the model–skill pair, and differently authored
-guidance would produce different lifts; we claim that lift is the right quantity
-to measure, not that our particular skills are optimal. Finally,
-our cost accounting is marginal token cost, and excludes electricity, hardware
-amortisation and the substantial wall-clock cost of local inference, which a
-laboratory does feel.
+A claim that an edited small model is usable would require a task-specific
+tolerance, adequate completion and repeatability, acceptable effects on
+unrelated tasks and a resource comparison with a larger model. Even a
+successful verifier would leave the quality of the resulting earthquake
+catalog unresolved. That claim requires running the whole workflow and
+measuring missed and spurious events against an independent catalog.
 
-<!-- TODO(marine): before submission, this Discussion must also address:
-     (i) results from at least one document-based or research-workflow eval, so
-         the three-family taxonomy is demonstrated rather than merely proposed;
-     (ii) repeated runs with confidence intervals;
-     (iii) an explicit comparison against AstaBench / SWE-bench / GAIA rather
-         than the assertion currently made in the Main text.
-     A Nature Article will not survive review without (i) and (ii). -->
+<!-- TODO(marine): before submission add repeated evaluations with intervals
+and a workflow test if making claims about complete agents. -->
 
 ## Methods
 
 ### Quality floors and frugality
 
-The argument that an accuracy-only agent leaderboard misleads without a cost
-axis is due to @kapoor2024agentsthatmatter; what a scientific setting adds is
-that the threshold is not a matter of taste. Each task carries a quality floor:
-the score below which an output is not scientifically usable. The floor is a property of the task and the discipline,
-set by what a reviewer would accept, and not of the model. For each *(model,
-scaffolding)* configuration we report the deterministic score and the realised
-cost in United States dollars, computed from token usage returned by the serving
-backend. Models executed locally through Ollama are assigned zero API charges.
+Following prior work on agent cost[@kapoor2024agentsthatmatter], we
+report API charges alongside scores. In a deployment study, domain users
+would specify the largest tolerable scientific error and failure rate
+before seeing model results. The threshold used here is illustrative.
 
 ### The scorability spectrum
 
@@ -224,19 +172,18 @@ scored at T1.
 
 ### Negative-case discipline
 
-Every evaluation must contain instances for which the correct answer is
-explicitly nothing. Three of the eleven detection cases in E1 are noise-only; a
-model reporting an event in them is penalised exactly as one that misses a real
-event. This makes confident fabrication — the failure mode a scientist most needs
-a benchmark to catch — a scored outcome rather than an invisible one.
+Three of the eleven detection cases in E1 contain noise alone. Reporting
+a trigger incurs a penalty. The appropriate negative control depends on
+the task. For velocity monitoring, a valid estimate of zero change differs
+from returning no estimate.
 
 ### Skill-conditioned evaluation and skill lift
 
 A **skill** is versioned, human-authored domain guidance attached to a task: not
 a prompt heuristic, but what a senior colleague would tell a new student before
 they touched the data. Each skill carries a name, a semantic version and a change
-history, and every score records the exact skill version that produced it. Each
-evaluation is executed under two injection modes, `none` (no skill) and `full`
+history, and every score records the exact skill version that produced it. For the July experiment, each
+evaluation used two injection modes, `none` (no skill) and `full`
 (skill supplied), and we define the skill lift as
 $\mathrm{lift} = \mathrm{score}(\text{model},\text{skill}) - \mathrm{score}(\text{model},\text{none})$.
 Two skills are used here: `stalta-detection` (v0.3), which teaches, among other
@@ -244,21 +191,30 @@ things, that STA/LTA re-triggers on the coda and that onsets must therefore be
 declustered; and `dvv-processing` (v0.1), which teaches that the measurement band
 follows the depth of the target and the coda window follows the band.
 
-### Contamination control
+### Public benchmarks and private observations
 
-A benchmark whose answers are public measures memorisation. For *generated*
-benchmarks the obvious remedy is fragile: if the generator and its parameters are
-published, withholding the generated file protects nothing, because anyone can
-reproduce it. We therefore locate the secret in the **generator seed** rather
-than in the data. The generator is public and auditable; the public `validation`
-split ships with the software so that the demonstration is reproducible on a
-laptop. The `test` split, from which any ranked score is computed, is synthesised
-from a secret master seed that determines every instance parameter — event delay,
-amplitude, noise level, inter-event separation — and is stored with the gated
-dataset and never committed to version control. Without the seed the hidden
-answers cannot be reconstructed, even by an adversary holding the generator and
-the underlying public recording. The benchmark is therefore simultaneously fully
-auditable and genuinely hidden.
+The July experiments use public or validation cases. Public availability
+creates an exposure risk. A private seed alone cannot exclude prior
+knowledge of a source waveform or a lookup through a tool.
+
+For each prospective task we would pin the parent report, licensed data,
+split, scorer and reference method, verify a cached or newly retrieved
+copy and reproduce public reference outputs. We would record deviations
+in units, input representations, exclusions and scoring. We would group
+duplicates and related observations before allocating data for fitting,
+selection, physical calibration and final evaluation. Every derivative
+inherits its source group. The public test serves as a reproducible
+comparison. Sources used in development would be excluded from claims of
+independent generalisation.
+
+After freezing all configurations, the evaluator would privately draw
+variants at run time, recompute or verify the labels, remove lookup
+identifiers and isolate agents from answers, generation records and
+label-bearing services. A private manifest would allow exact replay.
+All configurations would receive the same draw in randomised order with
+fresh contexts. We would report public cases, private variants of known
+sources and previously unused sources separately. Repeated observations
+of one earthquake remain one earthquake.
 
 ### Evaluation suite
 
@@ -294,25 +250,93 @@ scoring, and costs from realised token usage. Tables 1 and 2 use the
 [archived aggregates](https://github.com/mdenolle/repere/blob/4fc8e1d/site/data/skill_lift.json).
 They do not establish total inference calls or harness error counts.
 
-### Proposed extensions for reliability, robustness and the cost frontier
+### Prospective study of task-specific edits
 
-A single score conflates two questions a laboratory must keep apart: whether a
-system is capable, and whether it is dependable. We propose evaluating each
-configuration over $K$ repeats to derive three further quantities from them.
+We would first validate the public scorers and private transformations,
+then compare one prespecified edit with its original model and finally
+expand the comparison across instructions and tools. For a given task
+and input representation we propose up to 18 configurations.
 
-**Self-agreement.** For each record we compute $(2\hat{p}-1)^2$, where
-$\hat{p}$ is the fraction of repeats that clear the task's quality floor. The
-statistic is one when every repeat agrees, whether by passing or by failing, and
-zero at an even split. We adopt the form given by @rabanser2026reliability in
-their public reporting rather than the variance ratio stated in the text of the
-same work, which is degenerate for Bernoulli outcomes: the sample variance of
-$K$ binary draws estimates $\hat{p}(1-\hat{p})$, so the ratio reduces to the
-constant $K/(K-1)$ and the expression is negative for every record that is not
-unanimous.
+| Factor | Levels |
+|---|---|
+| Weights | Generic checkpoint or a dedicated edit of that checkpoint for this task |
+| Instructions | Task and output contract alone, contract with expert guidance or contract with a fixed guide distilled from training demonstrations |
+| Tools | No tools, general computation, or the same computation with expert-selected domain tools added |
+
+Each task would start independently from Qwen3.5-4B. Event verification,
+phase picking, velocity parameter choice and daily velocity recovery would
+have separate edit files. We would record the base revision, examples,
+edit algorithm, targeted behaviour, protected examples, changed tensors
+and resulting checkpoint. An edit developed for another task would serve
+as a control for unintended transfer. A replay with an unchanged checkpoint
+would test the serving and scoring pipeline.
+
+The proposed first edit would target the event verdict on AgentSeismo
+training examples. We would reconcile repeated events across training and
+validation, freeze the label version and withhold test events from all
+model and guide selection. We would score balanced accuracy with missing
+verdicts counted as errors, alongside the parent precision and recall
+and the invalid-answer rate. A hidden verification test would require
+newly rendered observations and independent expert checks of the evidence
+for both true and false candidates. If only published figures are available, this arm would remain a public
+comparison. Shifting labelled phase picks alone cannot validate an event
+verdict.
+
+For the first tool-assisted edit we propose daily velocity recovery.
+Before fitting, the original model must be able to read the arrays, run
+the pipeline and submit a series within budget on development histories.
+We would target a recurring processing error identified on those histories,
+then use the same Python and codameter interface for both checkpoints.
+The primary outcome would be the fraction of all histories meeting
+prespecified error and coverage limits. A lower error on the subset of
+completed histories alone would be insufficient.
+
+Optimising prompt text can use training data while leaving the model
+fixed[@pryzant2023prompt]. Our proposed guide would summarise teacher
+examples into reusable instructions. AgentSeismo's reasoning distillation instead
+uses supervised fine-tuning with low-rank adapters[@zhang2026seismic].
+To compare adaptation methods directly we would fit a separate distilled
+student from the same base with the same eligible training examples and
+record differences in teacher information and computation. The published
+Qwen3-VL result supplies context for the Qwen3.5 experiment.
+
+Within each contrast we would match input evidence, agent loop, decoding,
+token, time and tool-call limits. We would log actual calls and distinguish
+tool availability from compulsory execution. A model reading an image and
+a picker receiving a raw waveform constitute different systems. We would
+analyse them separately and omit infeasible combinations, such as direct
+computation on inaccessible arrays. We would compare each system with a
+fixed scientific method and a larger model and report adaptation costs
+separately from per-case time, tokens, compute and charges.
+
+For a higher-is-better score $S$, define the paired effect for condition
+$c$ at fixed instructions and tools as
+$\Delta_c = \mathrm{mean}_i[S_{i,c,\mathrm{edited}} - S_{i,c,\mathrm{base}}]$.
+For balanced accuracy we would average the two class-specific effects with
+equal weights. We would reverse the difference for error measures.
+The primary effect is the gain on the sealed observations. On matched
+sources, $\Delta_{\mathrm{perturbed}} - \Delta_{\mathrm{intact}}$ asks
+whether the edit changes sensitivity to degradation. The same subtraction
+across tool or instruction settings tests whether they change the benefit
+of editing. Public and independent-source means alone cannot identify
+the effect of a perturbation.
+
+Before opening the sealed cases we would choose one primary comparison
+per task, specify a minimum useful gain and limits on failures and
+off-task losses, and size the test using development variability. We would
+retain all attempts in success rates, report paired errors on valid
+outputs with their coverage, and repeat runs to quantify decoding
+variability. We would resample source groups with all arms and repeats
+together for paired 95% intervals. Secondary comparisons would be
+exploratory. Gains on exposed cases alone would leave transfer unresolved.
+
+### Proposed studies of robustness and cost
 
 **Robustness to changes in observations.** We propose a
 [paired perturbation study](https://github.com/mdenolle/repere/blob/7d142b0408dcbd3d3c7415b420b6f60d4bc9a131/docs/physical_perturbations.md)
-on two additional tasks. We would generate each private case once, hold
+on two additional tasks. This initial study uses unedited Qwen3.5-9B
+and Gemma 4 12B IT to assess the perturbations separately from any weight
+change. We would generate each private case once, hold
 its physical target fixed and change one observation property at a time.
 The primary contrast would compare high added noise with the intact
 control designated before randomization. We would randomize presentation
@@ -336,7 +360,9 @@ recorded amplitude. Separate arms would clip the signal at 80% or 40%
 of the largest absolute amplitude across components, or mask one
 component at a time. Because the renderer scales components independently,
 doubling gain should leave the image unchanged. We would use this as a
-rendering check. The primary outcome would be the change in the fraction
+rendering check. A tool receiving a full record would need the
+corresponding waveform transformation and verified reference coordinates.
+Moving only the figure window leaves its input unchanged. The primary outcome would be the change in the fraction
 of picks within 0.5 seconds of the reference. We would count missing
 picks as misses and report timing errors on valid P and S picks separately.
 
@@ -370,16 +396,12 @@ paraphrases of the request. Perturbations that a domain expert would answer
 differently after are excluded by construction, which rules out channel-code
 substitution: `BHZ` and `HHZ` denote different passbands and sample rates.
 
-**The cost frontier.** Following @kapoor2026hal we draw the frontier as the
-convex hull of the achievable set rather than as a staircase of undominated
-points, and we include the origin. The hull is the correct envelope because a
-randomised mixture of two systems is itself deployable, so a configuration lying
-inside it is dominated by a strategy that can be run; the origin belongs to the
-set because declining to deploy is always available. The frontier is computed
-within each evaluation, never across them: a perfect score on parameter
-selection and a perfect score on retrieval are not commensurable. We would report the
-frontier on tokens as well as on dollars, since the dollar axis is a function of
-a price list that will change after publication.
+**The cost frontier.** We would report the lowest cost observed at
+each quality threshold within a task. Following @kapoor2026hal, we would
+also report a convex frontier where random assignment between two
+systems is operationally feasible and the metric averages over cases.
+We would keep resource counts alongside prices and disclose how
+adaptation cost is spread over the expected number of uses.
 
 ### Reproducibility and statistics
 

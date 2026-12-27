@@ -1,17 +1,18 @@
 # Repère roadmap
 
-## Goal
+## Scientific goal
 
-Evaluate geophysical research agents on fresh, scientifically valid cases derived from existing benchmarks. Organize results by geophysical method. Start with a few methods and extend coverage through published studies and their parent repositories.
+Which changes make a small model useful for a geophysical research task on fresh observations? Repère starts with earthquake catalog building and subsurface monitoring. For each task, reproduce the public benchmark, generate physically defensible private variants at evaluation time and compare **weights, instructions and tools** on the same observations. Report the unit of evidence, from a single decision to a complete workflow.
+
+The [scientific audit](docs/scientific_audit.md) records what exists, what the parent studies support and what would change our conclusions. The [benchmark strategy](docs/benchmark_strategy.md) governs new imports. The [manuscript](paper/manuscript.md#prospective-study-of-task-specific-edits) describes the prospective experiment. December 2026 priorities below supersede the implementation order in the historical issue list.
 
 ## Development priorities
 
-1. [P2.3 · benchmark sources](https://github.com/mdenolle/repere/issues/8) and P3.5 · scorer rationale. Document each task's parent study, dataset revision, access terms, original metric and Repère adaptations. Distinguish agent runs from model-only baselines.
-2. [P3.3 · hidden tests](https://github.com/mdenolle/repere/issues/13). Connect benchmark retrieval to hidden generation at evaluation time. Reuse existing private generators and parity checks. Freeze one draw for the agents being compared.
-3. [P3.3 · hidden test pilot](https://github.com/mdenolle/repere/issues/13). Pilot a new imported task using the [AgentSeismo phase-picking plan](docs/benchmark_strategy.md#first-extension-to-an-imported-benchmark). Check reference picks, leakage, difficulty and replay before reporting hidden scores.
-4. [P3.4 · leaderboard](https://github.com/mdenolle/repere/issues/14) and P3.6 · method coverage. Expand across methods as suitable benchmarks become available. Publish practice and hidden results separately, with scientific metrics, reliability and cost by task.
-
-See the [benchmark strategy](docs/benchmark_strategy.md) for current coverage and acceptance criteria.
+1. **Freeze the public reference and the splits** ([P2.3](https://github.com/mdenolle/repere/issues/8), P3.5). Deliver a source and scoring record per task, including rights, revisions, parent metrics, modality, reference outputs and departures. Reconcile AgentSeismo label versions and duplicate events. Resolve the two codameter pins and verify sign, units, zero change and a known injection. Allocate fitting, selection, calibration and sealed evaluation groups before deriving prompts or weights. Reserve fresh source events for independent-event claims.
+2. **Validate private generation** ([P3.3](https://github.com/mdenolle/repere/issues/13)). Reconcile [the picking pilot](https://github.com/mdenolle/repere/pull/68) with the merged tool runner. Check identical controls, shifted labels, source isolation, event-level intervals and private replay. Extend dv/v generation to branch from one frozen history per pair. Run the offline checks in the [physical study](docs/physical_perturbations.md) before the 672-case screening stage. This study calibrates observation stress separately from editing.
+3. **Prepare two independent development paths.** Start a Qwen3.5-4B event-verification edit from the generic checkpoint using training events only. Compare it with expert instructions and instructions distilled from training traces. Obtain expert review of newly rendered evidence before hidden verification. In parallel, document the exploratory 9B dv/v candidates and restore usable daily outputs on development data. Define separate parameter and series targets. Start each 4B edit from the pristine 4B checkpoint. Keep the Atlas edit as a cross-task control. Require reproducible edit manifests and a successful unchanged-weight replay.
+4. **Run the first matched comparison.** Freeze one target, one prompt/tool setting, an effect worth detecting, allowable harms, sample size and cost budget on development data. Compare the generic and edited checkpoints on public and sealed pairs. For verification, score real-event precision and recall, balanced accuracy and missing verdicts. If new verification evidence cannot be validated, keep that arm public and use the first validated paired task for the hidden comparison. Advance only on scientific gain with acceptable coverage and collateral effects.
+5. **Expand and publish** ([P3.4](https://github.com/mdenolle/repere/issues/14), P3.6). Enable matched guidance on both weight conditions. Cross the three instruction and three tool settings where inputs permit, then compare against a fixed method, a larger model and a matched distilled student where available. Publish null results and failures too. Separate practice, private variants and independent sources by method. Extend to a complete catalog or monitoring workflow with an independently scored final product before making workflow claims.
 
 ## Historical infrastructure plan
 
