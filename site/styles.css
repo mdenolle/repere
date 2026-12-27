@@ -85,6 +85,10 @@ h1, h2, h3, .brand {
 }
 .hero h1 { font-size: clamp(1.9rem, 4.2vw, 3rem); font-weight: 800; margin-bottom: 18px; }
 .hero p { color: #ded8f2; font-size: 1.06rem; }
+.hero .dev-notice {
+  margin-top: 20px; padding: 10px 16px; border-radius: 10px; font-size: 0.95rem;
+  color: #fff; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.35);
+}
 .hero-actions { display: flex; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
 
 .button {
