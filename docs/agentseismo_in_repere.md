@@ -125,6 +125,10 @@ becomes a burden on a university or data centre. Rules for every condition:
   least 5 s apart and at most 100 per day (OpenAlex and doi.org: 1 s and 2,000),
   and a host that answers 429 or 503 is left alone for at least an hour.
 - Common packages install from local copies (`cache/wheels`, read-only).
+- The STA/LTA suite's waveform requests, from its tool or from model-written code
+  that its scorers run on the host, go through `repere/fdsn_guard.py`: each answer
+  is kept, new requests to EarthScope are 2 s apart and at most 300 per day, and
+  each names one station over at most 24 hours. That code has no other network.
 
 The pilot `20261227T150347Z-cb0431` broke this rule: SeisBench queries its
 repository whenever a model lists the available weights, which made 914

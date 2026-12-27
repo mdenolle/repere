@@ -15,6 +15,10 @@ Two execution backends share the same surface (P2.2):
   name is configurable via ``REPERE_SANDBOX_IMAGE``
   (default ``ghcr.io/mdenolle/repere-sandbox:latest``).
 
+Neither backend has open network access. In Docker there is none; on the host, only
+FDSN requests through ObsPy's client get out, by way of :mod:`repere.fdsn_guard`,
+which caches and limits them so that scoring does not load the data centres.
+
 Both backends return identical :class:`ExecResult` shapes and use the
 same ``_PREAMBLE`` so ``record(**kwargs)`` artefact capture works the same
 way in either mode.
@@ -95,6 +99,23 @@ _PREAMBLE = textwrap.dedent(
 )
 
 
+# Host backend only: runs before the snippet (see repere.fdsn_guard).
+_GUARD = textwrap.dedent(
+    """
+    def _install_guard():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_repere_fdsn_guard", os.environ["REPERE_FDSN_GUARD"])
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        with open(__file__) as f:
+            guard.install(f.read().split("\\n# --- snippet ---\\n", 1)[1])
+
+    _install_guard()
+    # --- snippet ---
+    """
+)
+
+
 def _persist_artifacts(
     out_dir: str, skip_names: frozenset[str] = frozenset()
 ) -> tuple[dict[str, Any], list[str]]:
@@ -165,12 +186,19 @@ def _run_snippet_host(
     input_files: dict[str, str] | None = None,
 ) -> ExecResult:
     """Execute the snippet under the host's ``sys.executable``."""
+    from repere import fdsn_guard
+
     with tempfile.TemporaryDirectory(prefix="fm_sta_lta_") as out_dir:
         snippet_path = Path(out_dir) / "snippet.py"
-        snippet_path.write_text(_PREAMBLE + "\n" + code)
+        snippet_path.write_text(_PREAMBLE + _GUARD + "\n" + code)
         staged = _stage_inputs(out_dir, input_files)
 
-        env = {"REPERE_OUT_DIR": out_dir, "PATH": "/usr/bin:/bin"}
+        env = {
+            "REPERE_OUT_DIR": out_dir,
+            "PATH": "/usr/bin:/bin",
+            "REPERE_FDSN_GUARD": str(Path(fdsn_guard.__file__).resolve()),
+            fdsn_guard.ENV_CACHE: fdsn_guard.cache_path(),
+        }
         if extra_env:
             env.update(extra_env)
         for key in ("HOME", "TMPDIR", "PYTHONPATH"):
