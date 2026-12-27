@@ -376,3 +376,14 @@ def test_an_answer_without_its_json_gets_one_reminder(finish_logs):
     assert s.output.completion == '{"p_sample": 310}' and s.store["final_step_reminded"] is True
     s = _run_finishing([_look(), _look(), _answer("no idea"), _answer("still none"), _answer()])
     assert s.output.completion == "still none"  # asked once, not until it answers
+
+
+def test_network_sandbox_shares_nothing_writable_and_blocks_every_seisbench_host(monkeypatch, tmp_path):
+    from repere.netproxy import host_blocked
+
+    monkeypatch.setattr(tasks.data, "seisbench_cache", lambda: tmp_path)
+    cfg = tasks.own_software_sandbox("python_net")[1]
+    assert dict(cfg.env)["PIP_CACHE_DIR"].startswith("/work/")
+    assert not hasattr(cfg, "shared_rw")
+    for host in ("hifis-storage.desy.de", "seisbench.gfz.de", "huggingface.co"):
+        assert host_blocked(host, cfg.blocked_hosts), host

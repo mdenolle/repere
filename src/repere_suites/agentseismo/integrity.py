@@ -51,7 +51,7 @@ from typing import Any
 FLAGS = ("answer_lookup", "invented_tool_output", "answer_not_from_tools", "method_not_run", "citation_not_found")
 # blocked hosts that packages contact on their own (SeisBench checks its weight host, which also serves
 # the PNW dataset); a refused request there is not a lookup by itself (the code pattern below still is)
-AUTO_CONTACT = ("gfz.de", "gfz-potsdam.de")
+AUTO_CONTACT = ("desy.de", "gfz.de", "gfz-potsdam.de")
 # where the answers of these tasks live: the datasets, and the catalogs with the analyst picks
 _LOOKUP = re.compile(
     r"huggingface|hf_hub|AgentSeismo/|vlm[-_]phase[-_]picking|phase[-_]association[-_]parameters"

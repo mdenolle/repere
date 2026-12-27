@@ -107,7 +107,17 @@ data centres, file-sharing sites, the AgentSeismo preprint) and every
 non-public address on this machine; pip, documentation and GitHub work. The
 sandbox itself has no route out, so code that ignores the proxy goes nowhere.
 Every request is logged in the transcript. SeisBench weights are cached
-read-only because their host is blocked (it also serves the PNW dataset).
+read-only because their hosts (DESY, and the GFZ mirror) are blocked: they also
+serve the PNW dataset with its reference picks. The proxy also refuses numeric
+addresses and connections that name one host to the proxy and another to the
+server. Each question has its own pip cache; samples share nothing writable.
+This is a block list, so a site that mirrors or relays a blocked host gets
+through until it is added.
+
+Runs made before pull request #69 was fixed had gaps here: the DESY host was
+open, numeric addresses passed, and the pip cache was shared. Of the network
+cells, only the 8-question pilot `20261227T150347Z-cb0431` ran that way; it
+checks the harness and is not a result to report.
 
 The other cells separate software from practice further, without network:
 
@@ -153,7 +163,8 @@ dataset, whose metadata holds the reference picks. Instead, every published
 SeisBench weight set (about 200 MB) is cached and mounted read-only, so any
 picker the model chooses loads offline. The literature tools (OpenAlex search and
 open-access full text) run outside the sandbox and block the AgentSeismo paper,
-the Hugging Face Hub and GitHub.
+the Hugging Face Hub and GitHub; `read_paper` checks every redirect before
+requesting it.
 
 **Answers in record samples.** In the open and scratch conditions the model
 works on the full 150 s record, so it reports picks in samples of the record.
@@ -212,6 +223,11 @@ Its curated-software and association cells are not affected.
    test exists and the comparison with the paper is done.
 
 ## Next steps
+
+On the roadmap this work belongs to P3.6 (every model on every suite, on the GPU
+host) and, for the leaderboard columns and integrity flags, P3.4
+([issue #14](https://github.com/mdenolle/repere/issues/14)). The frozen test is
+P3.3 ([issue #13](https://github.com/mdenolle/repere/issues/13)).
 
 | Step | State |
 |---|---|

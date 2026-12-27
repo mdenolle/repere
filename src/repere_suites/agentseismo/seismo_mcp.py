@@ -23,10 +23,12 @@ from __future__ import annotations
 
 import html
 import io
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
 import tempfile
 import threading
 from functools import cache
@@ -220,6 +222,42 @@ def search_literature(query: str, max_results: int = 5) -> dict[str, Any]:
     return {"query": query, "results": works}
 
 
+def _may_fetch(url: Any) -> bool:
+    """Whether read_paper may request this URL: http(s), a named host that is not blocked, and only
+    public addresses behind it (this server runs outside the sandbox, next to the machine's own services)."""
+    host = (url.host or "").lower().rstrip(".")
+    if url.scheme not in ("http", "https") or not host:
+        return False
+    if any(host == b or host.endswith("." + b) for b in BLOCKED_HOSTS):
+        return False
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return False
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, url.port or (443 if url.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return False
+    ips = [ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos]
+    return bool(ips) and all(ip.is_global and not ip.is_multicast for ip in ips)
+
+
+def _fetch(client: Any, url: str, max_redirects: int = 10) -> Any:
+    """GET that checks every address, redirects included, before requesting it. None when one is refused."""
+    import httpx
+
+    target = httpx.URL(url)
+    for _ in range(max_redirects + 1):
+        if not _may_fetch(target):
+            return None
+        resp = client.get(target, follow_redirects=False)
+        if resp.next_request is None:
+            return resp
+        target = resp.next_request.url
+    return None
+
+
 def _text_from(resp: Any) -> str:
     ctype = resp.headers.get("content-type", "")
     if "pdf" in ctype or resp.content[:4] == b"%PDF":
@@ -253,13 +291,11 @@ def read_paper(doi: str, find: str | None = None) -> dict[str, Any]:
     urls.append(f"https://doi.org/{doi}")
     for u in urls:
         try:
-            resp = httpx.get(u, headers=UA, timeout=45, follow_redirects=True)
+            with httpx.Client(headers=UA, timeout=45) as client:  # one client per paper: cookies survive redirects
+                resp = _fetch(client, u)
         except Exception:  # noqa: BLE001
             continue
-        host = resp.url.host or ""
-        if any(host == b or host.endswith("." + b) for b in BLOCKED_HOSTS):
-            continue
-        if resp.status_code != 200:
+        if resp is None or resp.status_code != 200:
             continue
         try:
             text = _text_from(resp)

@@ -73,7 +73,6 @@ class BwrapConfig(BaseModel, frozen=True):
     # (a Unix socket per sample; the sandbox still has no route out of its own), minus blocked_hosts.
     network: str = "none"
     blocked_hosts: tuple[str, ...] = ()
-    shared_rw: tuple[tuple[str, str], ...] = ()  # (host folder, sandbox path) shared between samples, writable
 
 
 def _bwrap() -> str:
@@ -176,8 +175,6 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
                 argv += ["--ro-bind", ro, ro]
         argv += ["--bind", str(self.host_dir), WORKDIR, "--tmpfs", "/tmp", "--proc", "/proc",
                  "--dev", "/dev", "--chdir", self._sandbox_cwd(cwd)]
-        for host, inside in c.shared_rw:
-            argv += ["--bind", host, inside]
         proxy = getattr(self, "proxy", None)
         net_env: dict[str, str] = {}
         if proxy is not None:

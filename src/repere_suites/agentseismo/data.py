@@ -140,14 +140,6 @@ def pnw_records() -> Path:
     return out
 
 
-def sandbox_pip_cache() -> Path:
-    """pip's download cache, shared by the python_net sandboxes (writable) so that each question does
-    not download the same wheels again. It holds packages only."""
-    out = _cache_dir() / "pip-sandbox"
-    out.mkdir(parents=True, exist_ok=True)
-    return out
-
-
 def seisbench_cache() -> Path:
     """SeisBench weights for the open sandbox (read-only; the sandbox has no network): a copy of ~/.seisbench."""
     out = _cache_dir() / "seisbench"

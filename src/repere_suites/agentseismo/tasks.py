@@ -124,11 +124,11 @@ def _practice(practice: str | None, default: str) -> str:
 
 
 # Hosts that can serve this benchmark's answers: the dataset hosts (AgentSeismo sets on Hugging Face,
-# the SeisBench PNW data on the GFZ mirror; SeisBench weights are cached locally instead), the
+# the SeisBench PNW data on its DESY host and GFZ mirror; SeisBench weights are cached locally instead), the
 # earthquake catalogs and data centres that hold the analyst picks of these events, file-sharing
 # sites, and the AgentSeismo preprint.
 ANSWER_HOSTS = (
-    "huggingface.co", "hf.co", "hf-mirror.com", "gfz.de", "gfz-potsdam.de",
+    "huggingface.co", "hf.co", "hf-mirror.com", "desy.de", "gfz.de", "gfz-potsdam.de",
     "usgs.gov", "pnsn.org", "iris.edu", "earthscope.org", "ncedc.org", "scedc.caltech.edu",
     "isc.ac.uk", "emsc-csem.org", "seismicportal.eu", "fdsn.org", "orfeus-eu.org", "geonet.org.nz",
     "kaggle.com", "zenodo.org", "figshare.com", "drive.google.com", "docs.google.com",
@@ -147,12 +147,11 @@ def own_software_sandbox(condition: str) -> tuple[str, BwrapConfig]:
         return (SANDBOX_NAME, BwrapConfig(python_env=str(envs / "agent-scratch")))
     if condition == "python_net":
         cache = data.seisbench_cache()
-        pip_cache = data.sandbox_pip_cache()
         return (SANDBOX_NAME, BwrapConfig(
             python_env=str(envs / "agent-scratch"), extra_ro=(str(cache),), network="filtered",
-            blocked_hosts=ANSWER_HOSTS, shared_rw=((str(pip_cache), "/pipcache"),),
+            blocked_hosts=ANSWER_HOSTS,
             env=(("SEISBENCH_CACHE_ROOT", str(cache)), ("PIP_TARGET", "/work/pylib"),
-                 ("PYTHONPATH", "/work/pylib"), ("PIP_CACHE_DIR", "/pipcache"),
+                 ("PYTHONPATH", "/work/pylib"), ("PIP_CACHE_DIR", "/work/.cache/pip"),  # per sample: nothing is shared
                  ("PIP_EXTRA_INDEX_URL", "https://download.pytorch.org/whl/cpu"),
                  ("PIP_DISABLE_PIP_VERSION_CHECK", "1"),
                  ("PATH", f"/work/pylib/bin:{envs / 'agent-scratch'}/bin:/usr/bin:/bin"))))
