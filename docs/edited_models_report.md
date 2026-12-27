@@ -97,22 +97,23 @@ reading them.
 ## 4. Repère's own tasks
 
 Both models ran with the same harness, tools and settings, three repeats per question, with no added
-instructions. Scores are the means Repère reports. "Running" marks results
-still to come when this version was written.
+instructions. Scores are the means Repère reports. "Running" marks results still to come when this version
+was written.
 
 | Task | Score: original | edited | Usable answers: original | edited |
 |---|---|---|---|---|
 | Event verification from images (180 answers) | .589 | **.296** | 179 | **88** |
 | Phase picking from images (300) | .453 | .427 | 300 | 283 |
-| Phase picking with tools (300) | .995 | running | 300 | running |
+| Phase picking with tools (300) | .995 | .995 | 300 | 300 |
 | Phase association, no tools (45) | .070 | .078 | 45 | 45 |
-| Phase association with tools (45) | .155 | running | 45 | running |
+| Phase association with tools (45) | .155 | .178 | 45 | 45 |
 | dv/v time series with tools (9) | .000 | running | 9 | running |
 | dv/v parameters with tools (9) | .171 | running | 9 | running |
 | dv/v parameters, no tools (9) | .168 | running | 9 | running |
 
-Only verification differs clearly. With 15 association questions and 3 dv/v cases, those rows can show a
-collapse but not a small change.
+Only verification differs clearly (worse on 39 questions, better on 3, p = 6 × 10⁻⁹). With tools,
+where the answer is handed in through a tool call, the edited model does as well as the original. With 15
+association questions and 3 dv/v cases, those rows can show a collapse but not a small change.
 
 **Why verification fails.** The task shows four images of a candidate event and asks for reasoning that ends
 in a JSON verdict. In 90 of its 92 failures the edited model wrote its reasoning, often with a conclusion in
@@ -124,7 +125,9 @@ Which of the three steps causes this is not known yet: the same prompts are bein
 e1, e1 with g1, and the full edit.
 
 Tool use was tested separately on 150 of the original's logged turns that end in a tool call. Neither model
-was likely to stop before the call (chance below .001), so the fault concerns the closing format, not tools.
+was likely to stop before the call (chance below .001). So tool use looks unharmed. The fault appears
+in the two tasks with images, where reasoning comes before a required closing format. Association without
+tools also asks for a closing JSON object and lost no answer, so the format alone does not explain it.
 
 ## 5. Limits
 
