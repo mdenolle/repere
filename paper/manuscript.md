@@ -162,6 +162,13 @@ cannot isolate the effect of task type or model size. A follow-up could
 vary guidance within each task and compare single attempts with revisions
 after interpreter feedback.
 
+A further question is how well an agent performs as observations deteriorate.
+For example, a clipped seismogram may obscure an arrival that remains clear
+on the original recording. Comparing the agent and a fixed signal-processing
+method on the same pair of observations would help distinguish a loss of
+usable information from a failure in the agent's processing choices.
+The experiments in Tables 1 and 2 do not test this question.
+
 Our findings also bear on how benchmarks should be built. The scorability
 spectrum is a discipline rather than a taxonomy, and applying it changes how
 tasks are *written*: a literature task that appears irreducibly judgemental
@@ -303,7 +310,55 @@ $K$ binary draws estimates $\hat{p}(1-\hat{p})$, so the ratio reduces to the
 constant $K/(K-1)$ and the expression is negative for every record that is not
 unanimous.
 
-**Robustness.** We would re-run each task against a degraded environment and report
+**Robustness to changes in observations.** We propose a
+[paired perturbation study](https://github.com/mdenolle/repere/blob/7d142b0408dcbd3d3c7415b420b6f60d4bc9a131/docs/physical_perturbations.md)
+on two additional tasks. We would generate each private case once, hold
+its physical target fixed and change one observation property at a time.
+The primary contrast would compare high added noise with the intact
+control designated before randomization. We would randomize presentation
+order, reset agent context between cases and share the same realizations
+across models.
+
+For this study we would disable thinking and response caching, set
+temperature to zero and the generation seed to 42, and run one epoch
+per arm. We would cap each reply at 512 output tokens for phase picking
+and 4,096 for velocity monitoring. A separate session would replay the
+identical control under these settings to check reproducibility. We would
+report score differences and changes in predictions or failure status.
+This replay cannot estimate variability from stochastic decoding.
+
+For [AgentSeismo phase picking](https://doi.org/10.31223/X5H248), we
+would shift the origin of a 20-second window and update both analyst
+arrival indices by the corresponding sample offset. All conditions
+would use that same window. We would add simultaneous three-component
+background recordings from before the event at one or three times their
+recorded amplitude. Separate arms would clip the signal at 80% or 40%
+of the largest absolute amplitude across components, or mask one
+component at a time. Because the renderer scales components independently,
+doubling gain should leave the image unchanged. We would use this as a
+rendering check. The primary outcome would be the change in the fraction
+of picks within 0.5 seconds of the reference. We would count missing
+picks as misses and report timing errors on valid P and S picks separately.
+
+For daily velocity-change recovery, we would freeze the imposed history,
+target layer and clean scoring thresholds for each
+[codameter realization](https://github.com/Denolle-Lab/codameter/tree/ef6c5a053ddfcbb7f67e43cebb69af7d045c04cb/paper).
+We would add colored noise at 5% or 20% of each channel's standard
+deviation, vary daily gain, remove contiguous blocks of days or withhold
+correlation channels in the multichannel case. This tests errors in
+correlations without assuming a unique physical source. We would compare
+baseline-aligned RMS errors on dates common to both estimates, report
+coverage failures separately and check for spurious trends in histories
+with zero imposed change.
+
+We would compare paired changes with those of fixed reference methods,
+retaining difficult cases even when the reference fails. For uncertainty
+intervals we would resample whole earthquakes for phase picking and whole
+histories within each recipe for velocity monitoring. The proposed doses
+require calibration before live evaluation. These tests address sensitivity
+to observation quality within the source domain.
+
+**Robustness to service and interface changes.** We would re-run each task against a degraded environment and report
 the retained accuracy $\min(\mathrm{Acc}_{\text{perturbed}} /
 \mathrm{Acc}_{\text{baseline}}, 1)$ under three perturbations: injected
 service faults at rate $p=0.2$ (FDSN 503 and timeout responses, partial returns

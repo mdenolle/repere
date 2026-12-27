@@ -139,7 +139,6 @@ def main() -> int:
         f"--csl={HERE / 'csl' / 'nature.csl'}",
         f"--bibliography={HERE / 'refs.bib'}",
         f"--resource-path={HERE}",
-        "--number-sections=false",
     ]
 
     n_words = len((HERE / "manuscript.md").read_text().split())
