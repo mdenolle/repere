@@ -105,9 +105,9 @@ async def _public_addr(host: str, port: int) -> str | None:
     loop = asyncio.get_running_loop()
     try:
         infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError:
+    except (OSError, UnicodeError):
         return None
-    for fam, _, _, _, addr in infos:
+    for *_, addr in infos:
         ip = ipaddress.ip_address(addr[0])
         if ip.is_global and not ip.is_multicast:
             return addr[0]
