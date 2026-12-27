@@ -60,7 +60,8 @@ def seismo_server():
     py = Path(os.environ.get("REPERE_SEISMO_PYTHON") or REPO / ".pixi" / "envs" / "seismo" / "bin" / "python")
     if not py.exists():
         raise FileNotFoundError(f"{py}: install the seismo environment (pixi install -e seismo)")
-    env = {"AGENTSEISMO_TRACE_INDEX": str(data.pnw_index()), "PNW_DATASET_DIR": str(data.pnw_dir())}
+    env = {"AGENTSEISMO_TRACE_INDEX": str(data.pnw_index()), "PNW_DATASET_DIR": str(data.pnw_dir()),
+           "AGENTSEISMO_LITERATURE_CACHE": str(data.literature_cache())}
     for k in ("HOME", "SEISBENCH_CACHE_ROOT", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"):
         if os.environ.get(k):
             env[k] = os.environ[k]
@@ -136,23 +137,35 @@ ANSWER_HOSTS = (
 )
 
 
+# The only hosts a networked sandbox can reach: package indexes, code hosting and documentation sites that
+# are built for automated traffic. No university, data centre or other institutional server: hundreds of
+# questions times models times repeats would load it for nothing but our evaluation.
+ALLOWED_HOSTS = (
+    "pypi.org", "pythonhosted.org", "download.pytorch.org", "download-r2.pytorch.org", "conda.anaconda.org",
+    "github.com", "githubusercontent.com", "github.io", "readthedocs.io", "docs.python.org", "docs.pytorch.org",
+)
+
+
 def own_software_sandbox(condition: str) -> tuple[str, BwrapConfig]:
     """The sandbox of the open condition (seismology libraries installed, none prescribed; SeisBench
     weights cached read-only), of the scratch condition (numpy, scipy, matplotlib; no network) or of
     the python_net condition (numpy, scipy, matplotlib, and the web through a filtering proxy, so the
-    model can install what it chooses; ANSWER_HOSTS blocked; SeisBench weights cached read-only,
+    model can install what it chooses; ALLOWED_HOSTS only; SeisBench weights cached read-only,
     since their host is blocked)."""
     envs = REPO / ".pixi" / "envs"
     if condition == "scratch":
         return (SANDBOX_NAME, BwrapConfig(python_env=str(envs / "agent-scratch")))
     if condition == "python_net":
         cache = data.seisbench_cache()
+        wheels = data.wheelhouse()
         return (SANDBOX_NAME, BwrapConfig(
-            python_env=str(envs / "agent-scratch"), extra_ro=(str(cache),), network="filtered",
+            python_env=str(envs / "agent-scratch"), extra_ro=(str(cache), *([str(wheels)] if wheels else [])),
+            network="filtered", allowed_hosts=ALLOWED_HOSTS,
             blocked_hosts=ANSWER_HOSTS,
             env=(("SEISBENCH_CACHE_ROOT", str(cache)), ("PIP_TARGET", "/work/pylib"),
                  ("PYTHONPATH", "/work/pylib"), ("PIP_CACHE_DIR", "/work/.cache/pip"),  # per sample: nothing is shared
                  ("PIP_EXTRA_INDEX_URL", "https://download.pytorch.org/whl/cpu"),
+                 *([("PIP_FIND_LINKS", str(wheels))] if wheels else []),
                  ("PIP_DISABLE_PIP_VERSION_CHECK", "1"),
                  ("PATH", f"/work/pylib/bin:{envs / 'agent-scratch'}/bin:/usr/bin:/bin"))))
     cache = data.seisbench_cache()
@@ -411,10 +424,10 @@ def _pick_own_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], rec: dict[
              else "/work/record.npz")
     if condition == "python_net":
         how = ("Choose the method and the software you judge best for this. Python runs in a sandbox with "
-               "numpy, scipy and matplotlib, and with internet access to install packages and read "
-               "documentation: `pip install` works (packages go to /work/pylib, already on the Python path; "
-               "commands may take up to 10 minutes). Earthquake catalogs, seismic data centres and dataset "
-               "archives are blocked, as they hold this benchmark's answers. Packages that normally download "
+               "numpy, scipy and matplotlib, and with limited internet access to install packages and read "
+               f"documentation (only these sites: {', '.join(ALLOWED_HOSTS)}): `pip install` works (packages go to /work/pylib, already on the Python path; "
+               "commands may take up to 10 minutes). Everything else is blocked, so that the "
+               "evaluation neither finds its answers online nor loads the servers of research institutions. Packages that normally download "
                "pretrained model weights find every published set already cached on disk: ask them for local "
                "copies only.")
     elif condition == "open":

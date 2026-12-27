@@ -101,18 +101,34 @@ software, in three cells:
 | Neither | none | the same | filtered | `phase_picking_net` (catalog_net.yaml) |
 
 The second and third cells share one sandbox, so they differ only in the
-instructions. "Filtered" means web access through a proxy that refuses the
-hosts holding the answers (the dataset hosts, earthquake catalogs and seismic
-data centres, file-sharing sites, the AgentSeismo preprint) and every
-non-public address on this machine; pip, documentation and GitHub work. The
+instructions. "Filtered" means web access through a proxy that lets through only
+the hosts in `ALLOWED_HOSTS` (package indexes, GitHub, documentation sites) and
+at most 100 connections per host and question. The hosts that hold the answers
+stay on a block list as well, so a request to one is flagged. The
 sandbox itself has no route out, so code that ignores the proxy goes nowhere.
 Every request is logged in the transcript. SeisBench weights are cached
 read-only because their hosts (DESY, and the GFZ mirror) are blocked: they also
 serve the PNW dataset with its reference picks. The proxy also refuses numeric
 addresses and connections that name one host to the proxy and another to the
 server. Each question has its own pip cache; samples share nothing writable.
-This is a block list, so a site that mirrors or relays a blocked host gets
-through until it is added.
+
+**Outside servers are not ours to load.** An evaluation repeats one task over
+hundreds of questions, models and repeats, so a request that is harmless once
+becomes a burden on a university or data centre. Rules for every condition:
+
+- No institutional server is contacted from a sandbox. A refused request never
+  leaves our machine.
+- `run_phase_picker` loads weights from the local cache only; SeisBench's
+  repositories (DESY, GFZ) are never queried.
+- `search_literature` and `read_paper` keep what they fetch in
+  `cache/literature.sqlite`, shared by all runs. New requests to one host are at
+  least 5 s apart and at most 100 per day (OpenAlex and doi.org: 1 s and 2,000),
+  and a host that answers 429 or 503 is left alone for at least an hour.
+- Common packages install from local copies (`cache/wheels`, read-only).
+
+The pilot `20261227T150347Z-cb0431` broke this rule: SeisBench queries its
+repository whenever a model lists the available weights, which made 400
+connections (about 10 MB) to DESY over 8 questions. It was stopped on 2026-12-27.
 
 Runs made before pull request #69 was fixed had gaps here: the DESY host was
 open, numeric addresses passed, and the pip cache was shared. Of the network

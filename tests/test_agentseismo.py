@@ -387,3 +387,13 @@ def test_network_sandbox_shares_nothing_writable_and_blocks_every_seisbench_host
     assert not hasattr(cfg, "shared_rw")
     for host in ("hifis-storage.desy.de", "seisbench.gfz.de", "huggingface.co"):
         assert host_blocked(host, cfg.blocked_hosts), host
+    for host in ("hifis-storage.desy.de", "service.iris.edu", "oceanrep.geomar.de", "www.uw.edu"):
+        assert not host_blocked(host, cfg.allowed_hosts), host
+    assert host_blocked("files.pythonhosted.org", cfg.allowed_hosts)
+
+
+def test_local_wheels_get_a_build_number_once(tmp_path):
+    (tmp_path / "six-1.17.0-py2.py3-none-any.whl").touch()
+    data.prefer_local(tmp_path)
+    data.prefer_local(tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == ["six-1.17.0-1-py2.py3-none-any.whl"]

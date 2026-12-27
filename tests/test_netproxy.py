@@ -22,7 +22,7 @@ def _hello(name: str | None) -> bytes:
     return out.read()
 
 
-def _through_proxy(tmp_path, monkeypatch, request: bytes, then: bytes = b""):
+def _through_proxy(tmp_path, monkeypatch, request: bytes, then: bytes = b"", **options):
     """Send request (and, once a tunnel is open, then). Returns (reply, what the server got, log)."""
     got: list[bytes] = []
 
@@ -40,7 +40,7 @@ def _through_proxy(tmp_path, monkeypatch, request: bytes, then: bytes = b""):
             return "127.0.0.1"
 
         monkeypatch.setattr(netproxy, "_public_addr", addr)
-        proxy = FilteringProxy(str(tmp_path / "p.sock"), ("answers.org",))
+        proxy = FilteringProxy(str(tmp_path / "p.sock"), ("answers.org",), **options)
         await proxy.start()
         r, w = await asyncio.open_unix_connection(proxy.socket_path)
         w.write(request.replace(b"PORT", str(port).encode()))
@@ -106,3 +106,17 @@ def test_plain_request_carries_the_checked_host(tmp_path, monkeypatch):
 def test_plain_request_without_headers():
     assert _plain_request(b"GET http://a.org/ HTTP/1.1\r\n\r\n", "GET", "/", "HTTP/1.1", "a.org") == (
         b"GET / HTTP/1.1\r\nHost: a.org\r\nConnection: close\r\n\r\n")
+
+
+@pytest.mark.parametrize("options,reason", [({"allowed": ("pypi.org",)}, "host not on the allow list"),
+                                            ({"max_per_host": 0}, "too many connections to this host")])
+def test_hosts_are_spared(tmp_path, monkeypatch, options, reason):
+    reply, got, log = _through_proxy(tmp_path, monkeypatch, b"CONNECT data.university.edu:PORT HTTP/1.1\r\n\r\n", **options)
+    assert reply.startswith(b"HTTP/1.1 403") and not got and log[0]["reason"] == reason
+
+
+def test_allowed_host_and_its_subdomains_work(tmp_path, monkeypatch):
+    hello = _hello("files.example.org")
+    _, got, _ = _through_proxy(tmp_path, monkeypatch, b"CONNECT files.example.org:PORT HTTP/1.1\r\n\r\n", hello,
+                               allowed=("example.org",), max_per_host=1)
+    assert got == hello

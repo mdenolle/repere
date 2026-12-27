@@ -18,8 +18,15 @@ The proxy refuses
     request is sent on with that host in its ``Host`` header. (Many sites share
     one CDN address, so the server would otherwise answer for a blocked host.)
 
-It is a block list, so a site that mirrors or relays a blocked host is not caught
-until it is added.
+  * with an allow list, every host that is not on it, and after ``max_per_host``
+    connections to one host, any more to that host. An evaluation repeats the same
+    task hundreds of times; servers run by universities and data centres are not
+    there to absorb that, so agents get only hosts built for automated traffic.
+
+A refused request never leaves this machine.
+
+Without an allow list, the block list is all there is: a site that mirrors or relays a blocked host is not
+caught until it is added.
 
 Every request is logged (host, port, allowed or not, bytes), so a transcript
 can show what the agent reached for.
@@ -115,9 +122,13 @@ async def _public_addr(host: str, port: int) -> str | None:
 
 
 class FilteringProxy:
-    def __init__(self, socket_path: str, blocked: tuple[str, ...]):
+    def __init__(self, socket_path: str, blocked: tuple[str, ...], allowed: tuple[str, ...] = (),
+                 max_per_host: int | None = None):
         self.socket_path = socket_path
         self.blocked = tuple(b.lower() for b in blocked)
+        self.allowed = tuple(a.lower() for a in allowed)
+        self.max_per_host = max_per_host
+        self._count: dict[str, int] = {}
         self.log: list[dict[str, Any]] = []
         self._server: asyncio.AbstractServer | None = None
 
@@ -183,6 +194,17 @@ class FilteringProxy:
             self._record(host, port, False, "numeric address")
             await self._refuse(writer, 403, f"{host}: numeric addresses are not allowed, use the host name")
             return
+        if self.allowed and not host_blocked(host, self.allowed):  # the same suffix match
+            self._record(host, port, False, "host not on the allow list")
+            await self._refuse(writer, 403, f"{host}: not available in this evaluation; allowed: "
+                                            + ", ".join(self.allowed))
+            return
+        key = host.lower().rstrip(".")
+        if self.max_per_host is not None and self._count.get(key, 0) >= self.max_per_host:
+            self._record(host, port, False, "too many connections to this host")
+            await self._refuse(writer, 403, f"{host}: the limit of {self.max_per_host} connections is used up")
+            return
+        self._count[key] = self._count.get(key, 0) + 1
         addr = await _public_addr(host, port)
         if addr is None:
             self._record(host, port, False, "not a public address")

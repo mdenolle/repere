@@ -73,6 +73,8 @@ class BwrapConfig(BaseModel, frozen=True):
     # (a Unix socket per sample; the sandbox still has no route out of its own), minus blocked_hosts.
     network: str = "none"
     blocked_hosts: tuple[str, ...] = ()
+    allowed_hosts: tuple[str, ...] = ()      # when given, no other host can be reached
+    max_per_host: int | None = 100           # connections to one host per sample, to spare its servers
 
 
 def _bwrap() -> str:
@@ -116,7 +118,8 @@ class BwrapSandboxEnvironment(LocalSandboxEnvironment):
 
         from repere.netproxy import FilteringProxy, socket_dir
 
-        self.proxy = FilteringProxy(str(socket_dir() / f"{uuid.uuid4().hex[:12]}.sock"), self.config.blocked_hosts)
+        self.proxy = FilteringProxy(str(socket_dir() / f"{uuid.uuid4().hex[:12]}.sock"), self.config.blocked_hosts,
+                                    self.config.allowed_hosts, self.config.max_per_host)
         await self.proxy.start()
         self._logged = 0
 

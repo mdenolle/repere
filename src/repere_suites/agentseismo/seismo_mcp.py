@@ -29,8 +29,12 @@ import logging
 import os
 import re
 import socket
+import sqlite3
 import tempfile
 import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -84,6 +88,14 @@ def _stream(t: dict[str, Any]):
     return st
 
 
+def _no_remote(util: Any) -> None:
+    """Weights come from the local cache only: an evaluation must not query SeisBench's servers (DESY, GFZ)."""
+    def refuse(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("weights are not in the local SeisBench cache, and the remote repository is not contacted")
+
+    util.ls_webdav = util.download_http = refuse
+
+
 @cache
 def _model(name: str, weights: str):
     import seisbench
@@ -91,7 +103,7 @@ def _model(name: str, weights: str):
     import torch
 
     torch.set_num_threads(4)
-    seisbench.use_backup_repository()
+    _no_remote(seisbench.util)
     m = getattr(sbm, name).from_pretrained(weights)
     m.eval()
     return m
@@ -189,6 +201,81 @@ def check_pyocto_parameters(min_latitude: float, max_latitude: float, min_longit
 # ---------------------------------------------------------------------------
 # literature
 # ---------------------------------------------------------------------------
+# Papers sit on servers of universities, societies and publishers. Each page is fetched once and kept;
+# requests to one host are spaced out and capped per day, over all runs on this machine.
+HUBS = ("api.openalex.org", "doi.org")   # services built for automated lookups
+HUB_LIMITS = (1.0, 2000)                 # seconds between requests to a host, requests per day
+HOST_LIMITS = (5.0, 100)
+MAX_WAIT = 60.0
+ERROR_DAYS = 7                           # a page that could not be read is not tried again for this long
+
+
+class NotFetched(Exception):
+    """The request was not made, to spare the host."""
+
+
+@cache
+def _db_path() -> str:
+    return os.environ.get("AGENTSEISMO_LITERATURE_CACHE") or str(Path(tempfile.mkdtemp()) / "literature.sqlite")
+
+
+@contextmanager
+def _db() -> Iterator[sqlite3.Connection]:
+    con = sqlite3.connect(_db_path(), timeout=30, isolation_level=None)
+    try:
+        con.execute("CREATE TABLE IF NOT EXISTS page (key TEXT PRIMARY KEY, value TEXT, t REAL, ok INTEGER)")
+        con.execute("CREATE TABLE IF NOT EXISTS request (host TEXT, t REAL)")
+        con.execute("CREATE TABLE IF NOT EXISTS pause (host TEXT PRIMARY KEY, until REAL)")
+        yield con
+    finally:
+        con.close()
+
+
+def _cached(key: str) -> dict[str, Any] | None:
+    with _db() as con:
+        row = con.execute("SELECT value, t, ok FROM page WHERE key = ?", (key,)).fetchone()
+    return json.loads(row[0]) if row and (row[2] or time.time() - row[1] < ERROR_DAYS * 86400) else None
+
+
+def _keep(key: str, value: dict[str, Any], ok: bool = True) -> dict[str, Any]:
+    with _db() as con:
+        con.execute("INSERT OR REPLACE INTO page VALUES (?, ?, ?, ?)", (key, json.dumps(value), time.time(), int(ok)))
+    return value
+
+
+def _take_turn(host: str) -> None:
+    """Wait for this host's next free slot; NotFetched when its day is used up, it asked us to stop, or
+    the queue is too long. The slots are shared by every process on this machine."""
+    gap, per_day = HUB_LIMITS if host in HUBS else HOST_LIMITS
+    now = time.time()
+    with _db() as con:
+        con.execute("BEGIN IMMEDIATE")
+        n, last = con.execute("SELECT count(*), max(t) FROM request WHERE host = ? AND t > ?",
+                              (host, now - 86400)).fetchone()
+        paused = con.execute("SELECT until FROM pause WHERE host = ?", (host,)).fetchone()
+        slot = max(now, (last or 0) + gap)
+        refused = n >= per_day or (paused and paused[0] > now) or slot - now > MAX_WAIT
+        if not refused:
+            con.execute("INSERT INTO request VALUES (?, ?)", (host, slot))
+        con.execute("COMMIT")
+    if refused:
+        raise NotFetched(host)
+    time.sleep(slot - now)
+
+
+def _heed(host: str, resp: Any) -> None:
+    """A host that answers 429 or 503 gets no request for as long as it asks, at least an hour."""
+    if resp.status_code in (429, 503):
+        after = resp.headers.get("retry-after", "")
+        with _db() as con:
+            con.execute("INSERT OR REPLACE INTO pause VALUES (?, ?)",
+                        (host, time.time() + max(3600, int(after) if after.isdigit() else 0)))
+        raise NotFetched(host)
+
+
+LATER = "not fetched, to spare its server; work with what you have or try another source"
+
+
 def _abstract(inv: dict[str, list[int]] | None) -> str:
     if not inv:
         return ""
@@ -202,11 +289,18 @@ def search_literature(query: str, max_results: int = 5) -> dict[str, Any]:
     import httpx
 
     n = max(1, min(int(max_results), 8))
+    key = f"search:{n}:{' '.join(query.lower().split())}"
+    if (hit := _cached(key)) is not None:
+        return {"query": query, "results": hit["results"]}
     try:
+        _take_turn("api.openalex.org")
         r = httpx.get("https://api.openalex.org/works", headers=UA, timeout=30, params={
             "search": query, "per_page": n,
             "select": "doi,title,publication_year,authorships,primary_location,abstract_inverted_index"})
+        _heed("api.openalex.org", r)
         r.raise_for_status()
+    except NotFetched:
+        return {"error": f"search {LATER}"}
     except Exception as e:  # noqa: BLE001
         return {"error": f"search failed: {type(e).__name__}"}
     works = []
@@ -219,6 +313,7 @@ def search_literature(query: str, max_results: int = 5) -> dict[str, Any]:
                       "authors": [a["author"]["display_name"] for a in (w.get("authorships") or [])[:4]],
                       "venue": src, "doi": (w.get("doi") or "").removeprefix("https://doi.org/") or None,
                       "abstract": _abstract(w.get("abstract_inverted_index"))[:700]})
+    _keep(key, {"results": works})
     return {"query": query, "results": works}
 
 
@@ -251,7 +346,9 @@ def _fetch(client: Any, url: str, max_redirects: int = 10) -> Any:
     for _ in range(max_redirects + 1):
         if not _may_fetch(target):
             return None
+        _take_turn(target.host)
         resp = client.get(target, follow_redirects=False)
+        _heed(target.host, resp)
         if resp.next_request is None:
             return resp
         target = resp.next_request.url
@@ -276,16 +373,48 @@ def read_paper(doi: str, find: str | None = None) -> dict[str, Any]:
     find: optional words to look for (e.g. "velocity model, minimum picks"); returns the passages
     around them instead of the opening of the text.
     """
-    import httpx
-
     doi = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:)", "", doi.strip(), flags=re.I)
     if doi.lower() in BLOCKED_DOIS:
         return {"doi": doi, "error": "not available in this evaluation"}
+    paper = _paper(doi)
+    if "text" not in paper:
+        return {"doi": doi, "error": paper["error"]}
+    text, source = paper["text"], paper["source"]
+    if find:
+        # comma-separated phrases; a single phrase without commas is also tried word by word
+        terms = [w.strip() for w in re.split(r"[,;]", find) if w.strip()]
+        if len(terms) == 1:
+            terms += [w for w in terms[0].split() if len(w) > 3]
+        spans: list[tuple[int, int]] = []
+        for term in terms:
+            for m in list(re.finditer(re.escape(term), text, re.I))[:3]:
+                a, b = max(0, m.start() - 400), m.end() + 400
+                if not any(a < y and b > x for x, y in spans):  # skip overlapping passages
+                    spans.append((a, b))
+        spans.sort()
+        return {"doi": doi, "source": source, "passages": [text[a:b] for a, b in spans[:6]] or ["(no match)"]}
+    return {"doi": doi, "source": source, "text": text[:4000], "length": len(text),
+            "note": "first 4000 characters; pass find=... to get the passages about a topic"}
+
+
+def _paper(doi: str) -> dict[str, Any]:
+    """The text of a paper and where it came from, or an error; from the cache when it was asked before."""
+    import httpx
+
+    key = f"paper:{doi.lower()}"
+    if (hit := _cached(key)) is not None:
+        return hit
+    spared = False
     urls = []
     try:
-        meta = httpx.get(f"https://api.openalex.org/works/doi:{doi}", headers=UA, timeout=30).json()
+        _take_turn("api.openalex.org")
+        r = httpx.get(f"https://api.openalex.org/works/doi:{doi}", headers=UA, timeout=30)
+        _heed("api.openalex.org", r)
+        meta = r.json()
         oa = meta.get("best_oa_location") or {}
         urls += [u for u in (oa.get("pdf_url"), oa.get("landing_page_url")) if u]
+    except NotFetched:
+        spared = True
     except Exception:  # noqa: BLE001
         pass
     urls.append(f"https://doi.org/{doi}")
@@ -293,6 +422,9 @@ def read_paper(doi: str, find: str | None = None) -> dict[str, Any]:
         try:
             with httpx.Client(headers=UA, timeout=45) as client:  # one client per paper: cookies survive redirects
                 resp = _fetch(client, u)
+        except NotFetched:
+            spared = True
+            continue
         except Exception:  # noqa: BLE001
             continue
         if resp is None or resp.status_code != 200:
@@ -301,25 +433,11 @@ def read_paper(doi: str, find: str | None = None) -> dict[str, Any]:
             text = _text_from(resp)
         except Exception:  # noqa: BLE001
             continue
-        if len(text) < 500:
-            continue
-        if find:
-            # comma-separated phrases; a single phrase without commas is also tried word by word
-            terms = [w.strip() for w in re.split(r"[,;]", find) if w.strip()]
-            if len(terms) == 1:
-                terms += [w for w in terms[0].split() if len(w) > 3]
-            spans: list[tuple[int, int]] = []
-            for term in terms:
-                for m in list(re.finditer(re.escape(term), text, re.I))[:3]:
-                    a, b = max(0, m.start() - 400), m.end() + 400
-                    if not any(a < y and b > x for x, y in spans):  # skip overlapping passages
-                        spans.append((a, b))
-            spans.sort()
-            return {"doi": doi, "source": str(resp.url),
-                    "passages": [text[a:b] for a, b in spans[:6]] or ["(no match)"]}
-        return {"doi": doi, "source": str(resp.url), "text": text[:4000], "length": len(text),
-                "note": "first 4000 characters; pass find=... to get the passages about a topic"}
-    return {"doi": doi, "error": "no readable text (closed access or blocked)"}
+        if len(text) >= 500:
+            return _keep(key, {"source": str(resp.url), "text": text})
+    if spared:  # not the paper's fault: ask again another time
+        return {"error": LATER}
+    return _keep(key, {"error": "no readable text (closed access or blocked)"}, ok=False)
 
 
 def export_records(out_dir: str) -> int:
