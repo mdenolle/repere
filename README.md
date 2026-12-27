@@ -1,5 +1,7 @@
 # Repère
 
+> **⚠️ Under active development.** Tasks, scoring and results are still changing. Please do not cite the leaderboard scores as final.
+
 Repère evaluates **geophysical research agents**. Can an agent apply a geophysical method to a fresh case within the domain of a published benchmark?
 
 We start with subsurface structure monitoring and earthquake catalog building. Geophysical observing networks are planned. We aim to expand coverage by importing benchmarks from research papers and parent repositories, then generating hidden cases at evaluation time. Scientific accuracy and reliability come first. We record tools, guidance and cost alongside the results.
