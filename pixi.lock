@@ -17151,6 +17151,12 @@ packages:
   name: repere
   requires_dist:
   - pyyaml>=6.0
+  - inspect-ai>=0.3.50 ; extra == 'picking'
+  - huggingface-hub>=0.24 ; extra == 'picking'
+  - numpy>=1.26 ; extra == 'picking'
+  - pillow>=10 ; extra == 'picking'
+  - h5py>=3.9 ; extra == 'picking'
+  - typing-extensions>=4.8 ; extra == 'picking'
   - pytest>=8.0 ; extra == 'test'
   - obspy>=1.4 ; extra == 'geo'
   - matplotlib>=3.8 ; extra == 'plot'

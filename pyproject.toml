@@ -50,6 +50,7 @@ Changelog = "https://github.com/mdenolle/repere/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mdenolle/repere/issues"
 
 [project.optional-dependencies]
+picking = ["inspect_ai>=0.3.50", "huggingface_hub>=0.24", "numpy>=1.26", "pillow>=10", "h5py>=3.9", "typing_extensions>=4.8"]
 test = [
     "pytest>=8.0",
 ]

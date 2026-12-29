@@ -7,7 +7,7 @@ Repère asks whether an agent can apply a geophysical method to a fresh case wit
 | Geophysical method or area | Starting tasks and sources | Current evidence |
 |---|---|---|
 | Subsurface structure monitoring | Estimate dv/v or choose processing parameters using [codameter](https://github.com/Denolle-Lab/codameter/tree/ef6c5a0/paper) | Public agent benchmark. A [separate generator](../src/repere_suites/dvv/hidden.py) builds hidden codameter cases. |
-| Earthquake catalog building | STA/LTA detection on Ridgecrest derivatives and picking, verification and association settings from [AgentSeismo](https://doi.org/10.31223/X5H248) | [STA/LTA variants](../src/repere_suites/synthetic_stalta/hidden.py) can be built privately. [AgentSeismo imports](../src/repere_suites/agentseismo/data.py) are public practice tasks. |
+| Earthquake catalog building | STA/LTA detection on Ridgecrest derivatives and picking, verification and association settings from [AgentSeismo](https://doi.org/10.31223/X5H248) | [STA/LTA variants](../src/repere_suites/synthetic_stalta/hidden.py) can be built privately. [AgentSeismo imports](../src/repere_suites/agentseismo/data.py) are public practice tasks. The [phase-picking pilot](hidden_picking.md) adds a private comparison. |
 | Geophysical observing networks | Questions about the Regional Cabled Array using [Atlas](https://github.com/coszo-hub/Atlas) | Planned dashboard coverage pending validated questions. |
 
 The [dashboard registry](../config/dashboard/categories.yaml) defines the scored categories and tasks. The table above includes research and development work outside the dashboard. Record reading, coding, tool use and orchestration as aspects of how the agent works. Identify whether each result covers a component, a full research workflow or a model-only baseline.
@@ -28,4 +28,4 @@ For AgentSeismo phase picking, start from authorized waveforms with analyst P an
 
 Report P and S mean absolute error by window length and missing picks as specified by the [parent card](https://huggingface.co/datasets/AgentSeismo/vlm-phase-picking). Report Repère's 0.5-second hit rate separately. For association settings, changing a study region would invalidate its published answer. Keep that task public until new reference settings can be validated.
 
-This extension is proposed. Today's [hidden split workflow](dataset_submission.md#5e-building-the-hidden-split-generators-rules-parity) builds private files before evaluation. Automatic import and generation in one run remains a development goal.
+The [phase-picking pilot](hidden_picking.md) implements this extension in memory. Today's [hidden split workflow](dataset_submission.md#5e-building-the-hidden-split-generators-rules-parity) builds private files before evaluation. The older file-based generators remain separate from this pilot.
