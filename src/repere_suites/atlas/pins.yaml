@@ -62,3 +62,11 @@ files:
     path: src/model_eval/datasets/rca_eval_v1_gold.jsonl
     sha256: 0062ff09df07ea0fa9ac44a79f0881917748b0479e0c87f555cfe26b356b899f
     rows: 60
+
+# The search service itself, run on this machine from an Atlas release (snapshot.py).
+# `sums_sha256` is the hash of the release's SHA256SUMS, which covers its other files.
+snapshot:
+  repo: coszo-hub/Atlas
+  tag: atlas-snapshot-20261229
+  build_id: abc9e696ed78d283d6056db3d8ed245d04faf8c0bb4a2d80af67c7d30827c5a4
+  sums_sha256: 0b5b409654d017708813b118ea8a2dc669d101cf3f8b7a108215796cd8bf6d20
