@@ -101,3 +101,33 @@ def test_flag_kinds_count_answers_with_several_flags():
     from repere_suites.dashboard.build import _kinds
 
     assert _kinds(["a;b", "a", ""]) == {"a": 2, "b": 1}
+
+
+def test_scores_with_failed_searches_are_marked_and_flagged_answers_listed():
+    from repere_suites.dashboard.build import render
+
+    cats = load_registry()
+    m = {"flags": 1, "flag_kinds": {"citation_not_found": 1}}
+    bad = {**_ok(0.4), "n": 10, "epochs": 3, "m": {**m, "searches": 40.0, "searches_failed": 39.0}, "flagged_answers": [
+        {"question": "pa_1", "repeat": "2", "score": 0.25, "flags": "citation_not_found", "evidence": "DOI <x>",
+         "messages": "9", "log": "run_a.eval"}]}
+    fine = {**_ok(0.3), "n": 10, "epochs": 3, "m": {"flags": 0, "flag_kinds": {}, "searches": 40.0, "searches_failed": 2.0}}
+    page = render(cats, assemble(cats, {"a": {"phase_association_tools": bad}, "b": {"phase_association_tools": fine}}, {}, {}),
+                  {"rows": [], "built": "now"}, None)
+    assert "39 of 40 literature searches failed" in page and "39 of 40</td>" in page
+    assert ">40.0<sup>†</sup></td>" in page and ">30.0</td>" in page  # 2 of 40 is not worth a mark
+    assert page.count('class="small dagger"') == 1  # the note stands under the one table with a marked score
+    assert "run_a.eval, message 9" in page and "DOI &lt;x&gt;" in page
+    clean = render(cats, assemble(cats, {"b": {"phase_association_tools": fine}}, {}, {}), {"rows": [], "built": "now"}, None)
+    assert "†" not in clean and "Every flagged answer" not in clean
+
+
+def test_invented_tool_results_are_not_quoted_on_the_page():
+    from repere_suites.dashboard.build import _public_evidence
+
+    got = _public_evidence('answer_lookup: x | invented_tool_output: </function_calls> environment [{"a": "their | words"} '
+                           "| answer_not_from_tools: P pick 9 is not among the picker's P picks []")
+    assert "their" not in got and "words" not in got and "text in the transcript" in got
+    assert got.startswith("answer_lookup: x | ") and got.endswith("| answer_not_from_tools: P pick 9 is not among the picker's P picks []")
+    assert "their" not in _public_evidence("invented_tool_output: their words")
+    assert _public_evidence("citation_not_found: DOI x") == "citation_not_found: DOI x"

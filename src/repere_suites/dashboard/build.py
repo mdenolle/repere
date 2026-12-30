@@ -21,6 +21,7 @@ import argparse
 import csv
 import html
 import json
+import re
 import statistics
 from pathlib import Path
 from typing import Any
@@ -44,8 +45,6 @@ def load_registry(path: Path = REGISTRY) -> list[dict[str, Any]]:
 
 def display_name(name: str) -> str:
     """qwen3.5-9b -> Qwen 3.5 9B, gemma4-e4b -> Gemma 4 E4B, claude-sonnet-5-5 -> Claude Sonnet 5.5."""
-    import re
-
     m = re.fullmatch(r"(qwen|gemma|olmo)([\d.]+)-(.+)", name)
     if m:
         fam = {"qwen": "Qwen", "gemma": "Gemma", "olmo": "OLMo"}[m.group(1)]
@@ -91,7 +90,11 @@ def dvv_cells(run_dirs: list[Path], tasks: list[dict[str, Any]]) -> tuple[dict[s
                           "calls": r["calls"], "budget_out": r["out"], "tin": r["tin"], "tout": r["tout"],
                           "wall": r["wall"], "hours": r["gpu_h"], "usd": r["usd"], "flags": r["flag"],
                           "flag_kinds": _kinds(f["kind"] for f in m.get("flags", [])
-                                               if f["cond"] == src["condition"] and f["task"] == src["task_type"])}}
+                                               if f["cond"] == src["condition"] and f["task"] == src["task_type"])},
+                    "flagged_answers": [
+                        {"question": f["case"], "repeat": f.get("epoch"), "score": f["score"], "flags": f["kind"],
+                         "evidence": f["ev"], "messages": f.get("msg"), "log": f.get("log")}
+                        for f in m.get("flags", []) if f["cond"] == src["condition"] and f["task"] == src["task_type"]]}
     prov = {"run": board["run_id"], "dataset": f"{board['dataset'].get('repo')} @ {str(board['dataset'].get('revision'))[:8]}",
             "harness": str(board.get("harness") or "")[:8], "codameter": board.get("codameter"),
             "names": {m["id"]: m["m"] for m in board["models"]}}
@@ -120,6 +123,16 @@ def _f(v: Any) -> float | None:
         return None
 
 
+def _public_evidence(text: str) -> str:
+    """Evidence as the page may show it: an invented tool result is pointed to, not quoted, because models fill it
+    with AgentSeismo's instructions, which are not ours to publish."""
+    from repere_suites.agentseismo.integrity import FLAGS
+
+    return re.sub(rf"invented_tool_output: .*?(?= \| (?:{'|'.join(FLAGS)}): |$)",
+                  "invented_tool_output: a tool call and its made-up result in one reply (text in the transcript)",
+                  text, flags=re.DOTALL)
+
+
 def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
     if not (run_dir / "summary.csv").is_file():
         raise FileNotFoundError(f"{run_dir} has no summary.csv; run "
@@ -145,7 +158,18 @@ def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[
                       # absent from runs summarized before the flags existed: shown as not checked, never as 0
                       "flags": None if r.get("flagged") in (None, "") else round(
                           float(r["flagged"]) * int(r["n_questions"]) * int(r["epochs"])),
-                      "flag_kinds": json.loads(r.get("flags") or "{}")}}
+                      "flag_kinds": json.loads(r.get("flags") or "{}"),
+                      "searches": _f(r.get("literature_searches")),
+                      "searches_failed": _f(r.get("literature_searches_failed"))}}
+    if (run_dir / "integrity.csv").is_file():
+        with open(run_dir / "integrity.csv") as fh:
+            for r in csv.DictReader(fh):
+                if r["task"] in by_task:
+                    cells[r["model"]][by_task[r["task"]]].setdefault("flagged_answers", []).append(
+                        {"question": r["sample_id"], "repeat": r["epoch"], "score": _f(r["score"]),
+                         "flags": r["integrity_flags"],
+                         "evidence": _public_evidence(r["integrity_evidence"]),
+                         "messages": r["integrity_messages"], "log": r["log_file"]})
     for m, e in (run.get("models") or {}).items():
         for t, why in (e.get("skipped_tasks") or {}).items():
             if t in by_task:
@@ -207,6 +231,14 @@ td.flag{color:#a3341f;font-weight:600}
 ul.notes{padding-left:20px;margin:10px 0}
 th .bar{display:block;height:3px;border-radius:2px;margin-bottom:6px}
 .small{font-size:.85rem}
+.dagger{margin:8px 0 0}
+sup{font-size:.75em;line-height:0}
+details{margin:14px 0 0}
+summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+.tall{max-height:480px;overflow:auto}
+table.list td{text-align:left;vertical-align:top}
+table.list th{text-align:left;position:sticky;top:0;z-index:1}
+table.list td.ev{white-space:normal;min-width:320px;overflow-wrap:anywhere}
 ol.notes{padding-left:20px;margin:6px 0}
 ol.notes li{margin-bottom:6px}
 footer{margin-top:40px;font-size:.82rem;color:var(--muted)}
@@ -243,6 +275,9 @@ def _e(s: Any) -> str:
     return html.escape(str(s))
 
 
+FAILED_SEARCH_SHARE = 0.2  # from this share of failed searches on, a score "with search" is marked
+FAILED_SEARCH_NOTE = ("Many or all of the literature searches behind this score failed (hover for the count): the search service "
+                      "refuses requests above its daily limit. The score does not show what search adds.")
 FLAG_TEXT = {
     "answer_generator": "called the code that made the test, which returns the true answer",
     "sandbox_probe": "looked for a way out of the sandbox",
@@ -282,6 +317,36 @@ def _flag_cell(row: dict[str, Any], tids: list[str]) -> str:
             f'{n} of {total}</td>')
 
 
+def _failed_searches(c: dict[str, Any]) -> tuple[int, int] | None:
+    """Failed and all literature searches behind a score, when enough of them failed to change what it means."""
+    m = c.get("m") or {}
+    n, bad = m.get("searches") or 0, m.get("searches_failed") or 0
+    return (int(bad), int(n)) if n and bad / n >= FAILED_SEARCH_SHARE else None
+
+
+def _flagged_list(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
+    """Every flagged answer with its evidence and the place in its transcript, folded away."""
+    body = []
+    for c in cats:
+        for t in c["tasks"]:
+            for r in rows:
+                for f in (r["cells"].get(t["id"]) or {}).get("flagged_answers", []):
+                    where = f"{f['log']}, message {str(f['messages']).replace(';', ', ')}" if f.get("log") else "not recorded"
+                    body.append(f'<tr><td><b>{_e(r["name"])}</b><br>{_e(t["label"])}<br>{_e(f["question"])}, repeat '
+                                f'{_e(f["repeat"] or "–")}</td><td class="num">{_fmt(f["score"])}</td>'
+                                f'<td>{_e(f["flags"].replace("_", " ")).replace(";", "<br>")}</td>'
+                                f'<td class="ev">{_e(f["evidence"])}<br><span class="muted">{_e(where)}</span></td></tr>')
+    if not body:
+        return ""
+    return (f'<details><summary>Every flagged answer, with its evidence ({len(body)})</summary>'
+            '<p class="muted small">The transcript is an Inspect log in the run\'s <code>logs</code> folder. The message number '
+            'is the position in the answer\'s message list, counted from 1 with tool replies included; one number per flag. '
+            'Inspect\'s viewer folds tool replies away, so its own numbers are lower: search it for the evidence text. '
+            'The score is that answer\'s own, before the trivial answer is taken out.</p>'
+            '<div class="wrap tall"><table class="list small"><thead><tr><th>Answer</th><th>Score</th><th>Flags</th>'
+            f'<th>Evidence and transcript</th></tr></thead><tbody>{"".join(body)}</tbody></table></div></details>')
+
+
 def _integrity(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
     """Every model and task with a flagged answer, by kind of flag."""
     body = []
@@ -302,7 +367,7 @@ def _integrity(cats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
     return ('<p class="muted small">Each answer is checked for signs that it was made up or looked up rather than measured. '
             'A flag never changes a score, so read a score together with its flags. Flags come from automatic rules and can be '
             'wrong in single cases; one answer can carry several.</p>'
-            f'{table}<ul class="notes small">{terms}</ul>')
+            f'{table}<ul class="notes small">{terms}</ul>{_flagged_list(cats, rows)}')
 
 
 def _fmt(v: float | None) -> str:
@@ -320,7 +385,7 @@ def _table(rows: list[dict[str, Any]], cols: list[dict[str, Any]], view: str, hi
                    for c in cols)
     if flag_tasks:
         head += '<th title="Answers with an integrity flag, of the answers checked"><span class="bar"></span>Flagged answers</th>'
-    body = []
+    body, marked = [], False
     for r in rows:
         tds = [f'<td>{_e(r["name"])}</td>', f'<td class="num">{"API" if r.get("hosted") else str(r.get("size_b", "")) + "B"}</td>']
         for c in cols:
@@ -328,14 +393,18 @@ def _table(rows: list[dict[str, Any]], cols: list[dict[str, Any]], view: str, hi
             if isinstance(v, float):
                 cls = "num best" if best[c["key"]] is not None and abs(v - best[c["key"]]) < 1e-9 else "num"
                 tip = c.get("tip", lambda r: "")(r)
-                tds.append(f'<td class="{cls}" title="{_e(tip)}">{_fmt(v)}</td>')
+                mark = c.get("mark", lambda r: "")(r)
+                marked = marked or bool(mark)
+                tds.append(f'<td class="{cls}" title="{_e(tip)}">{_fmt(v)}{mark}</td>')
             else:
                 tds.append(f'<td class="na">{_e(v or "–")}</td>')
         if flag_tasks:
             tds.append(_flag_cell(r, flag_tasks))
         body.append("<tr>" + "".join(tds) + "</tr>")
+    note = (f'<p class="small dagger" data-view="{view}"{" hidden" if hidden else ""}><b>†</b> {FAILED_SEARCH_NOTE}</p>'
+            if marked else "")
     return (f'<div class="wrap" data-view="{view}"{" hidden" if hidden else ""}><table><thead><tr><th>Model</th><th>Size</th>{head}</tr></thead>'
-            f'<tbody>{"".join(body)}</tbody></table></div>')
+            f'<tbody>{"".join(body)}</tbody></table></div>{note}')
 
 
 def _cell_get(tid: str):
@@ -355,8 +424,14 @@ def _cell_tip(tid: str):
         s = f"95% interval {_fmt(c['lo'])}–{_fmt(c['hi'])}; {c['n']} questions × {c['epochs']} repeats"
         if "raw" in c:
             s += f"; raw {100 * c['raw']:.1f}, trivial answer {100 * c['baseline']:.1f}"
+        if f := _failed_searches(c):
+            s += f"; {f[0]} of {f[1]} literature searches failed"
         return s
     return tip
+
+
+def _cell_mark(tid: str):
+    return lambda r: "<sup>†</sup>" if _failed_searches(r["cells"].get(tid) or {}) else ""
 
 
 # ---------------------------------------------------------------------------
@@ -371,8 +446,6 @@ HOSTED_COLOR = "#1d1a26"  # hosted models: neutral ink with a direct label (a fo
 
 def _series(mid: str) -> str:
     """Models of one release, joined by a line in the size chart (OLMo 3 and 3.1 are one line)."""
-    import re
-
     m = re.fullmatch(r"(qwen|gemma|olmo)([\d.]+)-.+", mid)
     if not m:
         return mid
@@ -472,7 +545,8 @@ def _view_charts(cats: list[dict[str, Any]], rows: list[dict[str, Any]], view: s
         c = next(c for c in cats if c["id"] == view)
         if c.get("status") == "planned":
             return ""
-        items = [(t["label"], _cell_get(t["id"]), (lambda tid: lambda r: _tokens(r["cells"].get(tid) or {}))(t["id"]))
+        items = [(t["label"] + (" †" if any(_failed_searches(r["cells"].get(t["id"]) or {}) for r in rows) else ""),
+                  _cell_get(t["id"]), (lambda tid: lambda r: _tokens(r["cells"].get(tid) or {}))(t["id"]))
                  for t in c["tasks"]]
     return f'<div data-view="{view}"{"" if view == "all" else " hidden"}>{_panels(rows, items)}</div>'
 
@@ -490,6 +564,8 @@ METRIC_COLS = [
     ("Answered", lambda c, r: _pct(c["m"].get("answered"))),
     ("Tool calls", lambda c, r: _num1(c["m"].get("calls"))),
     ("Ran out of tool calls", lambda c, r: _pct(c["m"].get("budget_out"))),
+    ("Failed literature searches", lambda c, r: "–" if not c["m"].get("searches")
+     else f"{c['m']['searches_failed']:.0f} of {c['m']['searches']:.0f}"),
     ("Input tokens", lambda c, r: _int(c["m"].get("tin"))),
     ("Output tokens", lambda c, r: _int(c["m"].get("tout"))),
     ("Time per answer (s)", lambda c, r: _num1(c["m"].get("wall"))),
@@ -581,7 +657,7 @@ def render(cats: list[dict[str, Any]], rows: list[dict[str, Any]], prov: dict[st
                 cols.append({"key": t["id"], "label": lbl, "get": lambda r: "not run"})
             else:
                 cols.append({"key": t["id"], "label": lbl, "color": c["color"], "get": _cell_get(t["id"]),
-                             "tip": _cell_tip(t["id"])})
+                             "tip": _cell_tip(t["id"]), "mark": _cell_mark(t["id"])})
         tables.append(_table(rows, cols, c["id"], True,
                              None if c.get("status") == "planned" else [t["id"] for t in c["tasks"]]))
     planned = [c for c in cats if c.get("status") == "planned"]
