@@ -63,14 +63,15 @@ def test_layers_replace_and_remove_what_came_before(tmp_path):
     assert (root / "lib").is_symlink()
 
 
-def test_a_layer_cannot_remove_files_outside_the_image(tmp_path):
+def test_a_layer_cannot_touch_files_outside_the_image(tmp_path):
     root, mine = tmp_path / "root", tmp_path / "mine"
     root.mkdir()
     mine.mkdir()
     (mine / "file").write_text("keep")
-    for i, name in enumerate(("../mine/.wh.file", "../mine/.wh..wh..opq")):
+    (root / "link").symlink_to(mine)
+    for i, name in enumerate(("../mine/.wh.file", "../mine/.wh..wh..opq", "../mine/file", "link/file", "link/.wh.file")):
         with pytest.raises(S.SnapshotError, match="outside"):
-            S.apply_layer(_layer(tmp_path / f"{i}.tar", [(name, b"")]), root)
+            S.apply_layer(_layer(tmp_path / f"{i}.tar", [(name, b"theirs")]), root)
     assert (mine / "file").read_text() == "keep"
 
 

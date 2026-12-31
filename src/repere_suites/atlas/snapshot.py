@@ -87,7 +87,7 @@ def verify(folder: Path, sums_sha256: str) -> list[str]:
         want, name = line.split(maxsplit=1)
         name = name.lstrip("*")
         if not (folder / name).is_file() or _sha256(folder / name) != want:
-            raise SnapshotError(f"{name} is missing or does not match SHA256SUMS")
+            raise SnapshotError(f"{name} is missing or does not match SHA256SUMS: delete it and fetch again")
         names.append(name)
     return names
 
@@ -117,10 +117,10 @@ def apply_layer(layer: Path, root: Path) -> None:
             path = PurePosixPath(m.name)
             if m.isdev():  # devices need root, and bubblewrap provides /dev
                 continue
+            parent = (root / path.parent).resolve()
+            if ".." in path.parts or not parent.is_relative_to(root.resolve()):  # before anything is removed
+                raise SnapshotError(f"{layer.name}: {m.name} points outside the image")
             if path.name.startswith(".wh."):
-                parent = (root / path.parent).resolve()
-                if not parent.is_relative_to(root.resolve()):
-                    raise SnapshotError(f"{layer.name}: {m.name} points outside the image")
                 gone = list(parent.iterdir()) if path.name == ".wh..wh..opq" and parent.is_dir() else [
                     parent / path.name.removeprefix(".wh.")]
                 for g in gone:
