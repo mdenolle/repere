@@ -8,8 +8,9 @@ and what Machine 1 (the Atlas host) has to provide.
 
 Each statement is marked **verified** (read in the code or run on Machine 2),
 **derived** (read from the code but not exercised against a live Atlas), or
-**planned** (not built yet). The real Atlas API has **not** been reached from
-Machine 2. Every retrieval number produced so far comes from the synthetic mock.
+**planned** (not built yet). Since 2026-12-30 Machine 2 runs a private copy of
+the real Atlas search service (§12). Every retrieval number produced before that
+comes from the synthetic mock.
 
 Sources read for this note:
 
@@ -426,8 +427,8 @@ For a Gemma endpoint on Machine 1:
 |---|---|
 | Atlas routes, request and response fields, auth, ports, fusion | verified by reading Atlas main `fc83040` |
 | `AtlasHTTPRetriever` against the HTTP mock (keyword, vector, graph, expert with `collection/id`) | verified on Machine 2 |
-| `AtlasHTTPRetriever` against the real Atlas | not done: API not reachable from Machine 2, no `ATLAS_*` set |
-| Keyword-mode vector filler, AND semantics of `websearch_to_tsquery` | derived from SQL |
+| `AtlasHTTPRetriever` against the real Atlas | verified on Machine 2 with the snapshot (§12): keyword, vector, graph, expert |
+| Keyword-mode vector filler, AND semantics of `websearch_to_tsquery` | verified with the snapshot (§12); not corrected yet |
 | Corpus version over HTTP | missing in Atlas; request in §3 |
 | Leakage check for the real Atlas | per record: implemented (every backend); whole build: not possible yet, proposal in §5 |
 | `RetrievalRecord` → `EvidencePackage` converter | planned |
@@ -465,3 +466,44 @@ live Atlas.
 | 4 | Repère | Converter from Atlas question rows to `rca.bench` rows, keeping `split`, `type` and the entity used for the split. Deterministic scorers for the gold kinds that are patterns or computed values (`paper_title_regex`, `relevant_chunk_regex`, `paper_facts`, `computed_from_sources`); `reference_answer` needs a rubric or a judge, scored separately. |
 | 5 | Maleen | API access for Machine 2 (§9 items 1-5): SSH tunnel, a Repère key, the active build id, and confirmation that evaluation questions are not in collections that get indexed. |
 | 6 | Repère | Leakage check of retrieved text against the held-out questions (already implemented per record, §5), then the E0-E5 runs on the open models already served on Machine 2. The Gemma 4 variant Atlas uses (26B-A4B) can be added to `open_models.yaml`, so the OOI relay (§8) is not needed. |
+
+## 12. The Atlas snapshot on Machine 2 (2026-12-30)
+
+Atlas publishes a complete copy of what Ask Atlas searches as a private release,
+[`atlas-snapshot-20261229`](https://github.com/coszo-hub/Atlas/releases/tag/atlas-snapshot-20261229):
+the loaded database, the passage index, the models and the service.
+`src/repere_suites/atlas/snapshot.py` runs it on Machine 2.
+
+```sh
+pixi run -e rca atlas-fetch   # once: 3 GB, checked against pins.yaml, 5 GB more unpacked
+pixi run -e rca atlas-start   # about 5 s; the harness then finds it by itself
+pixi run -e rca atlas-check   # Atlas's 85 reference searches
+pixi run -e rca atlas-stop
+```
+
+An experiment uses it with `retrieval.backend: atlas`. No tunnel is needed, and no
+key from Atlas: `atlas-start` makes a key that is valid for this copy only. This
+settles items 1-3 and 5 of §9 for the snapshot, and an evaluation no longer sends
+its repeated questions to the Atlas server.
+
+**Why not Docker.** The release's `restore.sh` needs a running Docker service, which
+Machine 2 does not have. The two images are unpacked and run under bubblewrap as
+ordinary processes: the database on a private socket, the service on 127.0.0.1.
+
+**Checked on 2026-12-30.**
+
+- 85 of 85 reference searches give the recorded results in the same order.
+- `AtlasHTTPRetriever` works in all four modes, about 0.2 s per search; a wrong key
+  is refused at preflight. Records carry the build id `abc9e696…`.
+- §2 item 1 is confirmed: of four test questions in keyword mode, one got five hits
+  without any keyword match and another got four of five. Until this is corrected,
+  condition E1 (keyword) partly measures vector search.
+- Ask Atlas itself searches with `/v1/ranked` and `/v1/best-passages`, which no
+  Repère condition calls yet.
+
+**Limits.** The snapshot is the search service only: Ask Atlas also reads live
+instrument status and the data gap matrix. According to its release notes it holds
+none of Atlas's 5,150 benchmark questions or long reference answers, apart from
+five ordinary short phrases; the per-record check of §5 still applies. It contains
+the full text of papers that belong to others: it stays in
+`$REPERE_EVAL_DATA_DIR/external`, is readable by one user, and is not passed on.

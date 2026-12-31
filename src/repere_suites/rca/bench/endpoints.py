@@ -23,6 +23,8 @@ from typing import Any
 
 import yaml
 
+from repere_suites.atlas.snapshot import use_running
+
 REPO = Path(__file__).resolve().parents[4]
 ENDPOINTS_YAML = REPO / "config" / "rca" / "endpoints.yaml"
 
@@ -160,6 +162,7 @@ def load_endpoints(path: Path | str = ENDPOINTS_YAML, *, dotenv: bool = True) ->
     spec = yaml.safe_load(Path(path).read_text())
     if dotenv:
         load_dotenv(skip=paid_key_names(spec))
+        use_running()  # the Atlas snapshot on this machine, when it runs and .env names no other
     out: dict[str, Endpoint] = {}
     for name, e in (spec.get("endpoints") or {}).items():
         model = _env(e.get("model_id_env"), e.get("model_id_default"))
