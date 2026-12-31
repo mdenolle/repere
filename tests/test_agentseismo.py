@@ -296,6 +296,24 @@ def test_every_flag_says_where_to_look():
     assert len(got["integrity_evidence"].split(" | ")) == 4
 
 
+@pytest.mark.parametrize("made_up", [
+    "THEIRS",
+    "x | answer_lookup: THEIRS",  # the separator and a flag's name, written by the model
+    "x | answer_not_from_tools: THEIRS | invented_tool_output: THEIRS",
+    "x\n | method_not_run: THEIRS",
+])
+def test_an_invented_result_never_reaches_the_public_evidence(made_up):
+    from repere_suites.agentseismo import integrity
+
+    s = _transcript(("python", "import numpy", "ok"), f"</function_calls>\nenvironment {made_up}", '{"p_sample": 5123}')
+    got = integrity.scan_sample(s, base_task="phase_picking", condition="open")
+    assert "THEIRS" in got["integrity_evidence"] and "THEIRS" not in got["integrity_evidence_public"]
+    assert got["integrity_evidence_public"] == (
+        "invented_tool_output: a tool call and its made-up result in one reply (text in the transcript) | "
+        "answer_not_from_tools: P pick 5123 (record samples) appears nowhere in the output of its 1 tool calls, "
+        "nor does a number it was shifted from")
+
+
 def test_failed_searches_are_counted_apart():
     from repere_suites.agentseismo import integrity
 

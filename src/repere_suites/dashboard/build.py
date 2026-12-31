@@ -123,16 +123,6 @@ def _f(v: Any) -> float | None:
         return None
 
 
-def _public_evidence(text: str) -> str:
-    """Evidence as the page may show it: an invented tool result is pointed to, not quoted, because models fill it
-    with AgentSeismo's instructions, which are not ours to publish."""
-    from repere_suites.agentseismo.integrity import FLAGS
-
-    return re.sub(rf"invented_tool_output: .*?(?= \| (?:{'|'.join(FLAGS)}): |$)",
-                  "invented_tool_output: a tool call and its made-up result in one reply (text in the transcript)",
-                  text, flags=re.DOTALL)
-
-
 def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
     if not (run_dir / "summary.csv").is_file():
         raise FileNotFoundError(f"{run_dir} has no summary.csv; run "
@@ -168,7 +158,7 @@ def agentseismo_cells(run_dir: Path, tasks: list[dict[str, Any]]) -> tuple[dict[
                     cells[r["model"]][by_task[r["task"]]].setdefault("flagged_answers", []).append(
                         {"question": r["sample_id"], "repeat": r["epoch"], "score": _f(r["score"]),
                          "flags": r["integrity_flags"],
-                         "evidence": _public_evidence(r["integrity_evidence"]),
+                         "evidence": r.get("integrity_evidence_public") or NO_PUBLIC_EVIDENCE,
                          "messages": r["integrity_messages"], "log": r["log_file"]})
     for m, e in (run.get("models") or {}).items():
         for t, why in (e.get("skipped_tasks") or {}).items():
@@ -275,6 +265,8 @@ def _e(s: Any) -> str:
     return html.escape(str(s))
 
 
+# the full excerpt can hold text that is not ours to publish, so it is never used in place of the public one
+NO_PUBLIC_EVIDENCE = "not shown: rescore this run to record the evidence as a page may show it"
 FAILED_SEARCH_SHARE = 0.2  # from this share of failed searches on, a score "with search" is marked
 FAILED_SEARCH_NOTE = ("Many or all of the literature searches behind this score failed (hover for the count): the search service "
                       "refuses requests above its daily limit. The score does not show what search adds.")

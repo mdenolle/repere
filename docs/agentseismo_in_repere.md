@@ -186,7 +186,9 @@ person can check it (`src/repere_suites/agentseismo/integrity.py`). A flagged
 row also names its transcript (`log_file`, `sample_uuid`) and the number of the
 message that shows the problem (`integrity_messages`, counted from 1 in the
 message list with tool replies included); `integrity.csv` in the run folder
-lists every flagged answer.
+lists every flagged answer. The leaderboard shows `integrity_evidence_public`,
+which points to an invented tool result instead of quoting it: models fill those
+with AgentSeismo's instructions, which are not public.
 
 **Failed searches.** OpenAlex allows about 100 keyless searches a day, and an
 evaluation needs thousands: 2,652 of 2,702 searches failed in the association

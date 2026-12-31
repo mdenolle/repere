@@ -122,12 +122,29 @@ def test_scores_with_failed_searches_are_marked_and_flagged_answers_listed():
     assert "†" not in clean and "Every flagged answer" not in clean
 
 
-def test_invented_tool_results_are_not_quoted_on_the_page():
-    from repere_suites.dashboard.build import _public_evidence
+def test_only_the_public_evidence_reaches_the_page(tmp_path):
+    import csv
 
-    got = _public_evidence('answer_lookup: x | invented_tool_output: </function_calls> environment [{"a": "their | words"} '
-                           "| answer_not_from_tools: P pick 9 is not among the picker's P picks []")
-    assert "their" not in got and "words" not in got and "text in the transcript" in got
-    assert got.startswith("answer_lookup: x | ") and got.endswith("| answer_not_from_tools: P pick 9 is not among the picker's P picks []")
-    assert "their" not in _public_evidence("invented_tool_output: their words")
-    assert _public_evidence("citation_not_found: DOI x") == "citation_not_found: DOI x"
+    from repere_suites.agentseismo.run import FLAGGED_COLS
+    from repere_suites.dashboard.build import agentseismo_cells
+
+    (tmp_path / "run.json").write_text(json.dumps({"run_id": "r", "limit": None}))
+    (tmp_path / "summary.csv").write_text("model,task,skill,skill_lo,skill_hi,raw,baseline,n_questions,epochs\n"
+                                          "m,phase_picking_tools,0.5,0.4,0.6,0.5,0.1,2,1\n")
+    row = {"model": "m", "task": "phase_picking_tools", "epoch": 1, "score": 0, "integrity_flags": "invented_tool_output",
+           "integrity_evidence": "invented_tool_output: THEIRS | answer_lookup: THEIRS", "integrity_messages": "3"}
+    tasks = [{"id": "phase_picking_tools", "source": {"task": "phase_picking_tools"}}]
+
+    def shown(cols, **extra):
+        with open(tmp_path / "integrity.csv", "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+            w.writeheader()
+            w.writerow({**row, "sample_id": "q1", **extra})
+        cells, _ = agentseismo_cells(tmp_path, tasks)
+        (answer,) = cells["m"]["phase_picking_tools"]["flagged_answers"]
+        assert "THEIRS" not in json.dumps(answer)
+        return answer["evidence"]
+
+    assert shown(FLAGGED_COLS, integrity_evidence_public="invented_tool_output: made up") == "invented_tool_output: made up"
+    old = [c for c in FLAGGED_COLS if c != "integrity_evidence_public"]
+    assert "rescore" in shown(old)  # a run from before this field: nothing is shown, never the full excerpt

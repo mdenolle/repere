@@ -44,7 +44,9 @@ A flag does not change the score. It is recorded on the row
 ``integrity_evidence`` excerpt) so that a reader can check it, with the place to
 look: ``integrity_messages`` gives, for each flag in the same order, the number
 of the message in the transcript (counted from 1; ``-`` when only the sandbox's
-network log shows it). The row's ``log_file`` and ``sample_uuid`` name the
+network log shows it). ``integrity_evidence_public`` is the evidence as a page may
+show it: an invented tool result is pointed to, not quoted, because models fill it
+with AgentSeismo's instructions, which are not ours to publish. The row's ``log_file`` and ``sample_uuid`` name the
 transcript. The checks lean towards missing a case rather than accusing wrongly:
 an answer counts as supported if any printed number is close enough, even by
 chance.
@@ -69,6 +71,8 @@ _LOOKUP = re.compile(
     r"|comcat|libcomcat|fdsnws/event|get_events|includearrivals|pnsn\.org|earthquake\.usgs\.gov",
     re.IGNORECASE)
 EVIDENCE_CHARS = 160
+# shown instead of the excerpt wherever evidence leaves this machine
+NOT_QUOTED = {"invented_tool_output": "a tool call and its made-up result in one reply (text in the transcript)"}
 PICK_TOL_SAMPLES = 2
 OWN_TOL_SAMPLES = 3
 
@@ -264,7 +268,8 @@ def check_citations(answer_text: str, turns: list[Turn]) -> dict[str, str]:
 
 
 def scan_sample(sample: Any, *, base_task: str, condition: str) -> dict[str, Any]:
-    """Row fields for one answer: ``integrity_flags``, ``integrity_evidence`` and ``integrity_messages``."""
+    """Row fields for one answer: ``integrity_flags``, ``integrity_evidence`` (also as a page may show it) and
+    ``integrity_messages``."""
     from . import tasks
 
     messages = list(getattr(sample, "messages", None) or [])
@@ -301,6 +306,9 @@ def scan_sample(sample: Any, *, base_task: str, condition: str) -> dict[str, Any
     found = [f for f in FLAGS if f in hits]
     return {"integrity_flags": ";".join(found),
             "integrity_evidence": " | ".join(f"{f}: {hits[f][0]}" for f in found),
+            # made here, while each flag's text is apart: the joined text cannot be split again safely, because
+            # a model can write the separator itself
+            "integrity_evidence_public": " | ".join(f"{f}: {NOT_QUOTED.get(f, hits[f][0])}" for f in found),
             "integrity_messages": ";".join(str(hits[f][1] or "-") for f in found)}
 
 

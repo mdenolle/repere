@@ -342,7 +342,7 @@ def natural_units(base: str, rs: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 FLAGGED_COLS = ("model", "task", "sample_id", "epoch", "score", "integrity_flags", "integrity_evidence",
-                "integrity_messages", "log_file", "sample_uuid")
+                "integrity_evidence_public", "integrity_messages", "log_file", "sample_uuid")
 
 
 def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]) -> None:
