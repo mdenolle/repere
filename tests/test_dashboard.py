@@ -101,3 +101,50 @@ def test_flag_kinds_count_answers_with_several_flags():
     from repere_suites.dashboard.build import _kinds
 
     assert _kinds(["a;b", "a", ""]) == {"a": 2, "b": 1}
+
+
+def test_scores_with_failed_searches_are_marked_and_flagged_answers_listed():
+    from repere_suites.dashboard.build import render
+
+    cats = load_registry()
+    m = {"flags": 1, "flag_kinds": {"citation_not_found": 1}}
+    bad = {**_ok(0.4), "n": 10, "epochs": 3, "m": {**m, "searches": 40.0, "searches_failed": 39.0}, "flagged_answers": [
+        {"question": "pa_1", "repeat": "2", "score": 0.25, "flags": "citation_not_found", "evidence": "DOI <x>",
+         "messages": "9", "log": "run_a.eval"}]}
+    fine = {**_ok(0.3), "n": 10, "epochs": 3, "m": {"flags": 0, "flag_kinds": {}, "searches": 40.0, "searches_failed": 2.0}}
+    page = render(cats, assemble(cats, {"a": {"phase_association_tools": bad}, "b": {"phase_association_tools": fine}}, {}, {}),
+                  {"rows": [], "built": "now"}, None)
+    assert "39 of 40 literature searches failed" in page and "39 of 40</td>" in page
+    assert ">40.0<sup>†</sup></td>" in page and ">30.0</td>" in page  # 2 of 40 is not worth a mark
+    assert page.count('class="small dagger"') == 1  # the note stands under the one table with a marked score
+    assert "run_a.eval, message 9" in page and "DOI &lt;x&gt;" in page
+    clean = render(cats, assemble(cats, {"b": {"phase_association_tools": fine}}, {}, {}), {"rows": [], "built": "now"}, None)
+    assert "†" not in clean and "Every flagged answer" not in clean
+
+
+def test_only_the_public_evidence_reaches_the_page(tmp_path):
+    import csv
+
+    from repere_suites.agentseismo.run import FLAGGED_COLS
+    from repere_suites.dashboard.build import agentseismo_cells
+
+    (tmp_path / "run.json").write_text(json.dumps({"run_id": "r", "limit": None}))
+    (tmp_path / "summary.csv").write_text("model,task,skill,skill_lo,skill_hi,raw,baseline,n_questions,epochs\n"
+                                          "m,phase_picking_tools,0.5,0.4,0.6,0.5,0.1,2,1\n")
+    row = {"model": "m", "task": "phase_picking_tools", "epoch": 1, "score": 0, "integrity_flags": "invented_tool_output",
+           "integrity_evidence": "invented_tool_output: THEIRS | answer_lookup: THEIRS", "integrity_messages": "3"}
+    tasks = [{"id": "phase_picking_tools", "source": {"task": "phase_picking_tools"}}]
+
+    def shown(cols, **extra):
+        with open(tmp_path / "integrity.csv", "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+            w.writeheader()
+            w.writerow({**row, "sample_id": "q1", **extra})
+        cells, _ = agentseismo_cells(tmp_path, tasks)
+        (answer,) = cells["m"]["phase_picking_tools"]["flagged_answers"]
+        assert "THEIRS" not in json.dumps(answer)
+        return answer["evidence"]
+
+    assert shown(FLAGGED_COLS, integrity_evidence_public="invented_tool_output: made up") == "invented_tool_output: made up"
+    old = [c for c in FLAGGED_COLS if c != "integrity_evidence_public"]
+    assert "rescore" in shown(old)  # a run from before this field: nothing is shown, never the full excerpt

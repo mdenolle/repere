@@ -4,7 +4,7 @@
 # choice ("open": a Python sandbox with the raw record and seismology libraries installed but not
 # prescribed), or written from scratch ("scratch": numpy and scipy only). Practice: AgentSeismo's
 # instructions for choosing a picker and the association parameters, or none. No network in the
-# sandbox; literature search (OpenAlex) and paper reading in every tool condition.
+# sandbox; literature search (OpenAlex) in every tool condition, paper reading for association only.
 #
 # The runs of catalog_tools.yaml hold the other cells: picking from the image, curated software
 # with AgentSeismo's practice, association without tools and with curated tools and practice.

@@ -209,6 +209,8 @@ def rows_from_log(log: Any, *, run: dict[str, Any], prof: dict[str, Any], condit
             "use_case": q.get("use_case"), "grade": q.get("grade"),
             "nuisance": md.get("nuisance"), "epoch": s.epoch,
             **scan_sample(s.messages),
+            "log_file": Path(str(log.location)).name if getattr(log, "location", None) else None,
+            "sample_uuid": getattr(s, "uuid", None),
             "status": status, "failure_reason": reason,
             "scientific_score": score,
             "task_success": (score >= SUCCESS_SCORE) if score is not None else None,
@@ -279,11 +281,10 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
     fail_cols = ["model", "condition", "task_type", "case_id", "nuisance", "epoch", "status", "failure_reason",
                  "scientific_score", "textbook_score", "n_tool_calls", "budget_exhausted", "wall_clock_s",
                  "integrity_flags"]
-    pd.DataFrame([{c: r.get(c) for c in ("model", "condition", "task_type", "case_id", "epoch", "scientific_score",
-                                         "integrity_flags", "integrity_evidence")}
-                  for r in rows if r.get("integrity_flags")],
-                 columns=["model", "condition", "task_type", "case_id", "epoch", "scientific_score",
-                          "integrity_flags", "integrity_evidence"]).to_csv(run_dir / "integrity.csv", index=False)
+    flag_cols = ["model", "condition", "task_type", "case_id", "epoch", "scientific_score", "integrity_flags",
+                 "integrity_evidence", "integrity_messages", "log_file", "sample_uuid"]
+    pd.DataFrame([{c: r.get(c) for c in flag_cols} for r in rows if r.get("integrity_flags")],
+                 columns=flag_cols).to_csv(run_dir / "integrity.csv", index=False)
     pd.DataFrame([{c: r.get(c) for c in fail_cols} for r in rows if not r.get("task_success")]).to_csv(
         run_dir / "failures.csv", index=False)
     if rows:
