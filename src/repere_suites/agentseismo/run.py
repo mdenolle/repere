@@ -239,6 +239,10 @@ def rows_from_log(log: Any, *, model: str, task: str, base: str | None = None) -
             # why the harness asked for the answer (budget, turns, context); None: the model handed it in
             "final_step": store.get("final_step"), "tool_calls_used": store.get("tool_calls_used"),
             "limit": str(s.limit.type) if getattr(s, "limit", None) else None,
+            # the transcript of this answer: logs/<log_file>, sample <sample_uuid>
+            "log_file": Path(str(log.location)).name if getattr(log, "location", None) else None,
+            "sample_uuid": getattr(s, "uuid", None),
+            **integrity.literature_searches(getattr(s, "messages", None) or []),
             "error": str(s.error.message)[-300:] if s.error else None, "scorer": md,
             # recorded, never scored: answers that look measured but were made up (see integrity.py)
             **integrity.scan_sample(s, base_task=task, condition=condition),
@@ -304,6 +308,8 @@ def summarize(rows: list[dict[str, Any]], baselines: dict[str, float]) -> list[d
                     "asked_turns": sum(r.get("final_step") == "turns" for r in rs),
                     "asked_context": sum(r.get("final_step") == "context" for r in rs),
                     "limit_stops": sum(bool(r.get("limit")) for r in rs),
+                    "literature_searches": sum(r.get("literature_searches") or 0 for r in rs),
+                    "literature_searches_failed": sum(r.get("literature_searches_failed") or 0 for r in rs),
                     **integrity.summary_fields(rs),
                     **natural_units(base, rs)})
     return out
@@ -335,6 +341,10 @@ def natural_units(base: str, rs: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+FLAGGED_COLS = ("model", "task", "sample_id", "epoch", "score", "integrity_flags", "integrity_evidence",
+                "integrity_evidence_public", "integrity_messages", "log_file", "sample_uuid")
+
+
 def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]) -> None:
     with open(run_dir / "results.jsonl", "w") as fh:
         for r in rows:
@@ -348,6 +358,11 @@ def write_outputs(run_dir: Path, run: dict[str, Any], rows: list[dict[str, Any]]
             w = csv.DictWriter(fh, fieldnames=list(summ[0]))
             w.writeheader()
             w.writerows(summ)
+    # every flagged answer, with the place in its transcript that shows it
+    with open(run_dir / "integrity.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=FLAGGED_COLS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(r for r in rows if r.get("integrity_flags"))
 
 
 # ---------------------------------------------------------------------------

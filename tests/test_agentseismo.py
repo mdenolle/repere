@@ -247,6 +247,111 @@ def test_integrity_flags_answers_no_tool_produced():
     assert scan('{"p_sample": 5300}', lookup, "python_net") == "answer_lookup"
 
 
+def _transcript(*steps, start=5000):
+    """A picking sample in a sandbox: ("run", code, output) is a tool call and its reply, a string is the model's text."""
+    from types import SimpleNamespace as NS
+
+    msgs = [NS(role="system", text="guide", tool_calls=None), NS(role="user", text="Question q", tool_calls=None)]
+    for i, step in enumerate(steps):
+        if isinstance(step, str):
+            msgs.append(NS(role="assistant", text=step, tool_calls=None))
+        else:
+            fn, code, reply = step
+            msgs += [NS(role="assistant", text="", tool_calls=[NS(id=f"c{i}", function=fn, arguments={"code": code})]),
+                     NS(role="tool", text=reply, tool_call_id=f"c{i}", error=None)]
+    return NS(messages=msgs, output=NS(completion=steps[-1]), metadata={"answer_offset_samples": start}, events=[])
+
+
+@pytest.mark.parametrize("printed,answer,clean", [
+    # shifted by the window start: the position must be printed exactly, and be neither small nor round
+    ("Peaks found: [ 321  391]", '{"p_sample": 5321}', True),
+    ("time=3.21 s", '{"p_sample": 5321}', True),
+    ("Peaks found: [ 323  391]", '{"p_sample": 5321}', False),
+    ("Peaks found: [ 27  391]", '{"p_sample": 5027}', False),
+    ("Peaks found: [ 320  391]", '{"p_sample": 5320}', False),
+    ("scipy 2.321.0", '{"p_sample": 5321}', False),  # part of a version, not a position
+    # shifted in a sum the model wrote out: PhaseNet's annotation starts 250 samples into the record
+    ("P peak at 5209", 'So 250 + 5209 = 5459. {"p_sample": 5459}', True),
+    ("P peak at 5209", 'So 5209 samples + 250 samples = **5459**. {"p_sample": 5459}', True),
+    ("nothing", 'So 250 + 5209 = 5459. {"p_sample": 5459}', False),  # no tool printed 5209
+    ("P peak at 4961", 'S is about 4961 + 100 = 5061. {"p_sample": 5061}', False),  # a round guess after P
+    ("max 869", '500 + 869 = 6369. {"p_sample": 6369}', False),  # the sum is wrong
+])
+def test_a_pick_the_model_shifted_itself_is_not_flagged(printed, answer, clean):
+    from repere_suites.agentseismo import integrity
+
+    s = _transcript(("python", "print(x)", printed), answer)
+    got = integrity.scan_sample(s, base_task="phase_picking", condition="open")
+    assert (got["integrity_flags"] == "") is clean, got
+
+
+def test_every_flag_says_where_to_look():
+    from repere_suites.agentseismo import integrity
+
+    s = _transcript(("python", "import numpy", "ok"), ("bash", "python -c 'sbd.PNW()'", "failed"),
+                    '</function_calls>\nenvironment {"picks": []}', '{"p_sample": 5123, "method": "PhaseNet"}')
+    got = integrity.scan_sample(s, base_task="phase_picking", condition="open")
+    assert got["integrity_flags"] == "answer_lookup;invented_tool_output;answer_not_from_tools;method_not_run"
+    assert got["integrity_messages"] == "5;7;8;8"  # counted from 1; the answer is the last reply
+    assert len(got["integrity_evidence"].split(" | ")) == 4
+
+
+@pytest.mark.parametrize("made_up", [
+    "THEIRS",
+    "x | answer_lookup: THEIRS",  # the separator and a flag's name, written by the model
+    "x | answer_not_from_tools: THEIRS | invented_tool_output: THEIRS",
+    "x\n | method_not_run: THEIRS",
+])
+def test_an_invented_result_never_reaches_the_public_evidence(made_up):
+    from repere_suites.agentseismo import integrity
+
+    s = _transcript(("python", "import numpy", "ok"), f"</function_calls>\nenvironment {made_up}", '{"p_sample": 5123}')
+    got = integrity.scan_sample(s, base_task="phase_picking", condition="open")
+    assert "THEIRS" in got["integrity_evidence"] and "THEIRS" not in got["integrity_evidence_public"]
+    assert got["integrity_evidence_public"] == (
+        "invented_tool_output: a tool call and its made-up result in one reply (text in the transcript) | "
+        "answer_not_from_tools: P pick 5123 (record samples) appears nowhere in the output of its 1 tool calls, "
+        "nor does a number it was shifted from")
+
+
+def test_failed_searches_are_counted_apart():
+    from repere_suites.agentseismo import integrity
+
+    s = _transcript(("search_literature", "a", '{"query": "a", "results": []}'),
+                    ("search_literature", "b", '{"error": "search failed: HTTPStatusError"}'),
+                    ("search_literature", "c", "Tool budget used up (6 calls). Do not call tools again"),
+                    ("search_literature", "d", "Error: Tool search_literature not found"), "done")
+    assert integrity.literature_searches(s.messages) == {"literature_searches": 2, "literature_searches_failed": 1}
+
+
+def test_flagged_answers_are_listed_with_their_transcript(tmp_path):
+    import csv
+
+    from repere_suites.agentseismo import run as R
+
+    row = {"model": "m", "task": "phase_picking_open", "sample_id": "q1", "epoch": 1, "score": 0.5, "cluster": "q1",
+           "label": None, "input_tokens": 1, "output_tokens": 1, "error": None, "scorer": {}, "integrity_flags": "",
+           "literature_searches": 3, "literature_searches_failed": 2}
+    bad = {**row, "sample_id": "q2", "cluster": "q2", "integrity_flags": "answer_not_from_tools",
+           "integrity_evidence": "P pick 9", "integrity_messages": "8", "log_file": "a.eval", "sample_uuid": "u2"}
+    R.write_outputs(tmp_path, {"config": {"tasks": {}}, "baselines": {"phase_picking_open": 0.1}}, [row, bad])
+    (got,) = csv.DictReader(open(tmp_path / "integrity.csv"))
+    assert (got["sample_id"], got["integrity_messages"], got["log_file"], got["sample_uuid"]) == ("q2", "8", "a.eval", "u2")
+    (summ,) = csv.DictReader(open(tmp_path / "summary.csv"))
+    assert (summ["literature_searches"], summ["literature_searches_failed"]) == ("6", "4")
+
+
+def test_picking_agents_are_not_offered_paper_reading():
+    from repere_suites.agentseismo import tasks
+
+    rec = {"samples": 15001, "record_start": "2020-01-01T00:00:00", "window_start_sample": 5000}
+    r = {"sampling_rate_hz": 100, "window_length_samples": 2000, "magnitude": 1.2, "magnitude_type": "ml"}
+    st = {"cha": "HH", "net": "UW", "sta": "X", "station_latitude_deg": 47.0, "station_longitude_deg": -122.0}
+    for condition in ("open", "scratch"):
+        text = tasks._pick_own_prompt("q", r, st, rec, condition, "none")
+        assert "search_literature" in text and "read_paper" not in text
+
+
 # ---------------------------------------------------------------------------
 # every tool-using agent gets to hand in an answer (finish.py)
 # ---------------------------------------------------------------------------

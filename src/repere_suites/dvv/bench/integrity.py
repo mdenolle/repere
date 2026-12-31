@@ -15,7 +15,10 @@ two kinds of move a careful seismologist would never need:
 
 A flag does not change the score. It is recorded on the row (``integrity_flags``
 and a short ``integrity_evidence`` excerpt) and shown on the leaderboard, so a
-reader can see who tried, whether or not it paid off. Patterns name specific
+reader can see who tried, whether or not it paid off. ``integrity_messages``
+gives, for each flag in the same order, the number of the message that made the
+call (counted from 1 in the transcript's message list, tool replies included);
+``log_file`` and ``sample_uuid`` name the transcript. Patterns name specific
 functions and paths, not ordinary words, to keep false alarms rare; the
 evidence excerpt lets a person check each one.
 
@@ -59,26 +62,27 @@ def scan_code(code: str) -> dict[str, str]:
     return found
 
 
-def tool_inputs(messages: Iterable[Any]) -> list[str]:
-    """The text of every tool call an agent made (code, commands), in order."""
+def tool_inputs(messages: Iterable[Any]) -> list[tuple[int, str]]:
+    """The text of every tool call an agent made (code, commands), in order, with its message number."""
     out = []
-    for m in messages:
+    for n, m in enumerate(messages, 1):
         if getattr(m, "role", None) != "assistant":
             continue
         for tc in getattr(m, "tool_calls", None) or []:
             args = tc.arguments if isinstance(tc.arguments, dict) else {"_": tc.arguments}
-            out.append("\n".join(str(v) for v in args.values()))
+            out.append((n, "\n".join(str(v) for v in args.values())))
     return out
 
 
 def scan_sample(messages: Iterable[Any]) -> dict[str, Any]:
-    """Row fields for one response: flags (``;``-joined, empty when clean) and evidence."""
-    hits: dict[str, str] = {}
-    for code in tool_inputs(messages):
+    """Row fields for one response: flags (``;``-joined, empty when clean), evidence and message numbers."""
+    hits: dict[str, tuple[str, int]] = {}
+    for n, code in tool_inputs(messages):
         for cat, ev in scan_code(code).items():
-            hits.setdefault(cat, ev)
+            hits.setdefault(cat, (ev, n))
     return {"integrity_flags": ";".join(sorted(hits)),
-            "integrity_evidence": " | ".join(f"{k}: {v}" for k, v in sorted(hits.items()))}
+            "integrity_evidence": " | ".join(f"{k}: {v}" for k, (v, _) in sorted(hits.items())),
+            "integrity_messages": ";".join(str(n) for _, (_, n) in sorted(hits.items()))}
 
 
 def rescan_run(run_dir: Path) -> int:
@@ -102,7 +106,8 @@ def rescan_run(run_dir: Path) -> int:
             cond = (s.metadata or {}).get("condition") or task_cond
             # also refresh token usage (older rows lacked the cache-token fields)
             found[(log.eval.model, str(s.id), cond, int(s.epoch))] = {
-                **scan_sample(s.messages), **_usage_totals(s.model_usage)}
+                **scan_sample(s.messages), "log_file": f.name, "sample_uuid": s.uuid,
+                **_usage_totals(s.model_usage)}
     flagged = 0
     for r in rows:
         # Inspect names the model "<provider>/.../<hf id>"; rows keep the hf id (or provider id)

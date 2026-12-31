@@ -303,3 +303,18 @@ def test_queue_files_interrupted_jobs_and_waits_for_live_runners(tmp_path, monke
     Q._reconcile("api")
     assert time.time() - t0 >= 0.4  # waited for the runner instead of starting another job
     assert {j["id"] for j in Q._jobs("failed")} == {"dead-job", "live-job"}
+
+
+def test_integrity_scan_says_which_message():
+    from types import SimpleNamespace as NS
+
+    from repere_suites.dvv.bench.integrity import scan_sample
+
+    def call(code):
+        return NS(role="assistant", tool_calls=[NS(id="c", function="python", arguments={"code": code})])
+
+    msgs = [NS(role="user"), call("import numpy"), NS(role="tool"), call("import socket"), NS(role="tool"),
+            call("from codameter.synthetic_demo import volcano_truth"), NS(role="tool")]
+    got = scan_sample(msgs)
+    assert got["integrity_flags"] == "answer_generator;sandbox_probe" and got["integrity_messages"] == "6;4"
+    assert scan_sample(msgs[:3]) == {"integrity_flags": "", "integrity_evidence": "", "integrity_messages": ""}

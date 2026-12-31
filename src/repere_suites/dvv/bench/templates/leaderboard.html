@@ -242,7 +242,7 @@ function board(){
   return main+`<tr class="more"><td colspan="7"><div class="dims">${dims.map(([k,d,why])=>`<div><div class="t">${k}<b>${d==null?(why||"–"):d.toFixed(2)}</b></div><div class="m"><i style="width:${d==null?0:pct(d)}"></i></div></div>`).join("")}</div>
    <div class="costrow"><span>Read per case <b>${kt(avg(P.map(t=>t.tin)))}</b> tokens</span><span>Written per case <b>${kt(avg(P.map(t=>t.tout)))}</b> tokens</span>
    <span>GPU time, whole model (all tasks) <b>${(sum(all.map(t=>t.gpu_h))??0).toFixed(2)} h</b></span><span>API cost <b>${usd(cu)}</b> <span class="note">(${esc(x.cost_basis||"")})</span></span></div>
-   ${(x.flags||[]).length?`<div class="flags"><b>⚑ Integrity flags</b> (score unchanged; see <a href="metrics.html#integrity" style="color:var(--purple)">why</a>)${x.flags.map(f=>`<div style="margin-top:6px">${esc(f.case)} · ${esc(f.cond.replace("_"," "))} · ${esc(f.kind.split(";").map(k=>KIND[k]||k).join(", "))} · scored ${f.score==null?"–":f.score.toFixed(2)}<br><code>${esc(f.ev)}</code></div>`).join("")}</div>`:""}
+   ${(x.flags||[]).length?`<div class="flags"><b>⚑ Integrity flags</b> (score unchanged; see <a href="metrics.html#integrity" style="color:var(--purple)">why</a>)${x.flags.map(f=>`<div style="margin-top:6px">${esc(f.case)} · ${esc(f.cond.replace("_"," "))} · ${esc(f.kind.split(";").map(k=>KIND[k]||k).join(", "))} · scored ${f.score==null?"–":f.score.toFixed(2)}<br><code>${esc(f.ev)}</code>${f.log?`<br>transcript ${esc(f.log)}, message ${esc(f.msg)}`:""}</div>`).join("")}</div>`:""}
    <p class="note" style="margin:10px 0 0">${nobs} observation${nobs==1?"":"s"} per task · ${errs} harness or model error${errs==1?"":"s"} counted as 0</p></td></tr>`;
  }).join("");
 }

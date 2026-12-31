@@ -439,7 +439,7 @@ def _pick_own_prompt(qid: str, r: dict[str, Any], st: dict[str, Any], rec: dict[
                "software: write your own picking method.")
     if practice == "agentseismo":
         how += " Follow the instructions where they apply."
-    lit = "" if condition == "python_net" else " search_literature and read_paper can help you find methods."
+    lit = "" if condition == "python_net" else " search_literature can help you find methods."
     return (f"Question {qid}: {_pick_station(r, st)}. The record is {rec['samples'] / fs:g} s long, starting at "
             f"{rec['record_start']} UTC, at {fs:g} samples per second, in {files}. record.npz holds `data` "
             "(3 × samples, components in the order E, N, Z), `sampling_rate_hz`, `record_start` and "
@@ -524,7 +524,7 @@ def phase_picking(window_length_samples: int | None = None, condition: str = "no
                     name="agentseismo_phase_picking_tools")
     if condition in OWN_SOFTWARE:
         net = condition == "python_net"  # the web replaces the literature tools; installs need longer commands
-        agent = tool_agent(guide, [] if net else ["search_literature", "read_paper"], budget,
+        agent = tool_agent(guide, [] if net else ["search_literature"], budget,
                            sandbox_tools=True, command_timeout=600 if net else 180, context=context)
         return Task(dataset=ds, solver=agent, scorer=phase_picking_scorer(), message_limit=message_backstop(budget),
                     sandbox=own_software_sandbox(condition), name=f"agentseismo_phase_picking_{condition}")

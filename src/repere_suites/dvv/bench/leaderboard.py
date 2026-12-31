@@ -152,7 +152,8 @@ def collect(run_dir: Path) -> dict[str, Any]:
         if r["model"] in models:
             models[r["model"]].setdefault("flags", []).append(
                 {"case": r["case_id"], "cond": r["condition"], "task": r["task_type"], "kind": r["integrity_flags"],
-                 "score": _num(r.get("scientific_score")), "ev": r["integrity_evidence"][:240]})
+                 "score": _num(r.get("scientific_score")), "ev": r["integrity_evidence"][:240],
+                 "epoch": r.get("epoch"), "log": r.get("log_file"), "msg": r.get("integrity_messages")})
     nu_acc: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for r in by_nu:
         if r["condition"] == "agent" and r["model"] in models and _num(r["scientific_score_mean"]) is not None:
